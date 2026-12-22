@@ -14,8 +14,11 @@
   const L = (typeof window !== 'undefined' && window.League) ? window.League : null;
 
   // lanes.html?mode=practice is a no-stakes game even while a league night is locked in
-  const PRACTICE = new URLSearchParams(window.location.search).get('mode') === 'practice';
-  const night = () => ((PRACTICE || !L) ? null : L.activeNight());
+  // lanes.html?mode=challenge is the one-off match against Vale's hired pro
+  const MODE = new URLSearchParams(window.location.search).get('mode');
+  const PRACTICE = MODE === 'practice';
+  const CHALLENGE = MODE === 'challenge' && !!(L && L.challenge);
+  const night = () => ((PRACTICE || !L) ? null : CHALLENGE ? L.challenge : MODE === 'challenge' ? null : L.activeNight());
   const RIVAL = () => { const n = night(); return (n && window.Story) ? Story.rivalOf(n.opp) : null; };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -34,7 +37,10 @@
     spin: 0.4,          // 0..1
     standing: null,     // 10 booleans, true = pin still up (null = fresh rack)
     frames: [],         // scoring: each = { rolls: [..], score: null }
+    gutters: 0,         // gutter balls this game (a side bet and the record book care)
+    betsWon: {},        // side bets already called out mid-game
   };
+  const detail = () => ({ frames: G.frames.map((f) => f.rolls.slice()), gutters: G.gutters });
 
   // ---------- DOM refs ----------
   let el = {};
@@ -277,6 +283,8 @@
     renderSheet();
 
     const remaining = G.standing.filter(Boolean).length;
+    if (res.gutter && downNow === 0) G.gutters++;
+    checkBets();
     if (res.gutter && downNow === 0) { toast('Gutter ball'); youMood('sad', 2200); sfx('bad'); }
     else if (downNow === 10 && (G.ball === 1 || remaining === 0 && fresh10())) { toast('STRIKE!', 1600, 'big'); youMood('happy', 2600); sfx('strike'); }
     else if (G.ball >= 2 && remaining === 0) { toast('SPARE!', 1500, 'big'); youMood('smile', 2400); sfx('strike'); }
@@ -284,6 +292,26 @@
     else { toast(downNow + (downNow === 1 ? ' pin' : ' pins')); if (downNow >= 8) youMood('smile', 1600); }
 
     setTimeout(advanceAfterRoll, 1200);
+  }
+
+  // its own callout, so the pin count and the other team's frame do not talk over it
+  let betEl = null, betT = null;
+  function betToast(msg) {
+    if (!betEl) { betEl = document.createElement('div'); document.body.appendChild(betEl); }
+    betEl.className = 'callout bet hidden'; betEl.textContent = msg;
+    void betEl.offsetWidth; betEl.classList.remove('hidden');
+    clearTimeout(betT); betT = setTimeout(() => betEl.classList.add('hidden'), 2400);
+  }
+  // call out a side bet the moment it is won
+  function checkBets() {
+    const n = night();
+    if (!n || !n.goals) return;
+    n.goals.forEach((g, i) => {
+      if (G.betsWon[i] || !L.betWon(g, detail().frames, gameTotal(), n)) return;
+      G.betsWon[i] = true;
+      const b = L.betInfo(g);
+      setTimeout(() => { betToast((b.from === 'gus' ? "Gus's goal" : 'Side bet') + ' won: +$' + b.pay); sfx('coin'); }, 700);
+    });
   }
 
   // in the 10th, a ball thrown at a fresh rack that takes all ten is a strike too
@@ -332,15 +360,34 @@
     const total = gameTotal();
     const row = (a, b) => `<div class="res-line"><span>${a}</span><b>${b}</b></div>`;
 
+    // the challenge match: money off the bank note if you beat the pro
+    if (night() && CHALLENGE) {
+      const r = L.recordChallenge(total, detail());
+      el.resultTitle.textContent = r.win ? 'You beat The Closer' : 'Dutch takes it';
+      el.oppTotal.textContent = r.oppScore;
+      el.resultBody.innerHTML =
+        `<div class="big-score">${r.you}<span class="vs2">VS</span><span class="them">${r.oppScore}</span></div>` +
+        (r.win ? (r.cut ? row('Off the bank note', '$' + r.cut) : '') + (r.pay ? row('Prize money', '+$' + r.pay) : '')
+               : row('The note', 'unchanged')) +
+        row('Cash', '$' + r.money) +
+        `<p class="res-note">${r.win ? 'Vale is going to hate this.' : 'He will give you another shot next week.'}</p>`;
+      el.btnAgain.classList.add('hidden');
+      el.btnHub.textContent = 'Back to the alley';
+      youMood(r.win ? 'happy' : 'sad'); face(el.faceOpp, 'dutch', r.win ? 'sad' : 'smug');
+      sfx(r.win ? 'fanfare' : 'lose');
+    }
     // a league night? record it against this week's opponent and advance the season
-    if (night()) {
+    else if (night()) {
       const rival = RIVAL();
-      const r = L.recordNight(total);
+      const r = L.recordNight(total, detail());
       el.resultTitle.textContent = r.win ? 'You win the night' : 'Tough night';
       el.oppTotal.textContent = r.oppScore;
       el.resultBody.innerHTML =
         `<div class="big-score">${r.you}<span class="vs2">VS</span><span class="them">${r.oppScore}</span></div>` +
         row(r.win ? 'Beat the ' + r.opp : 'Lost to the ' + r.opp, (r.win ? 'Win bonus' : 'Night pay') + ' $' + r.pay) +
+        (r.evPay ? row(r.evName, '+$' + r.evPay) : '') +
+        r.bets.map((b) => `<div class="res-line bet ${b.won ? 'won' : 'lost'}"><span>${b.text}</span><b>${b.won ? '+$' + b.pay : 'missed'}</b></div>`).join('') +
+        (r.purse ? row('League champions purse', '+$' + r.purse) : '') +
         row('League standing', '#' + r.rank) + row('Cash', '$' + r.money) +
         `<p class="res-note">${r.done ? 'That was the last night of the season.' : 'A new week starts at the alley.'}</p>`;
       el.btnAgain.classList.add('hidden');
@@ -348,6 +395,7 @@
       youMood(r.win ? 'happy' : 'sad'); if (rival) face(el.faceOpp, rival, r.win ? 'angry' : 'smug');
       sfx(r.win ? 'fanfare' : 'lose');
     } else {
+      if (L) L.recordPractice(total, detail());
       el.resultTitle.textContent = 'Practice game';
       el.resultBody.innerHTML = `<div class="big-score">${total}</div>` +
         row('Your best ever', Math.max(total, (L && L.best) || 0)) +
@@ -362,7 +410,7 @@
 
   function newGame() {
     if (window.GameAudio) { GameAudio.resume(); GameAudio.startMusic(); }   // unlock audio on the PLAY gesture
-    G.frame = 0; G.ball = 1; G.phase = 'setup';
+    G.frame = 0; G.ball = 1; G.phase = 'setup'; G.gutters = 0; G.betsWon = {};
     freshFrames();
     el.title.classList.add('hidden');
     el.results.classList.add('hidden');
@@ -381,7 +429,7 @@
       q.appendChild(Icons.el('door', 1));
       q.addEventListener('click', () => {
         if (G.phase === 'title' || G.phase === 'gameover') { leave(); return; }
-        UI.confirm('Leave the lane?', night() ? 'This league night is not finished. Your frames so far are lost, but the match stays on the schedule.' : 'End this practice game?', 'Leave', 'Keep bowling', leave);
+        UI.confirm('Leave the lane?', night() ? (CHALLENGE ? 'The match is not finished. Your frames so far are lost, but Dutch will wait.' : 'This league night is not finished. Your frames so far are lost, but the match stays on the schedule.') : 'End this practice game?', 'Leave', 'Keep bowling', leave);
       });
     }
     el.btnThrow.addEventListener('click', throwBall);
@@ -438,15 +486,18 @@
     syncSliders();
     // equip the ball chosen in the Pro Shop (weight -> pin carry, hook, colour)
     const ball = (L && L.equippedBall()) || { name: 'House Ball', weight: 12, hook: 1, color: 0x1b9be0 };
-    Scene.setBall(ball);
     const n = night(), rival = RIVAL();
+    // this week's lane condition changes how much the ball hooks (practice uses it too)
+    const cond = n || (L && !L.done ? L.beginNight() : null);
+    const oil = (L && cond && L.OIL[cond.oil]) || { name: 'House shot', desc: 'The usual oil. Nothing tricky.', hook: 1 };
+    Scene.setBall(Object.assign({}, ball, { hook: ball.hook * oil.hook }));
     face(el.faceYou, 'you', 'neutral'); face($('pre-you'), 'you', 'smile');
     if (n && rival) {
       face(el.faceOpp, rival, 'neutral'); face($('pre-opp'), rival, 'smug');
       el.oppName.textContent = n.opp; el.oppTotal.textContent = '0';
       $('pre-opp-name').textContent = n.opp;
-      $('pre-title').textContent = 'Week ' + n.week + ' - League night';
-      $('title-league').innerHTML = 'Beat their <b>' + n.oppScore + '</b> to win the night.';
+      $('pre-title').textContent = CHALLENGE ? 'The Vale Invitational' : 'Week ' + n.week + ' - League night';
+      $('title-league').innerHTML = CHALLENGE ? 'Beat his <b>' + n.oppScore + '</b>. One game, no second chances.' : 'Beat their <b>' + n.oppScore + '</b> to win the night.';
     } else {
       $('face-opp').classList.add('hidden'); $('pre-opp').parentNode.classList.add('hidden');
       document.querySelector('.vsbig').classList.add('hidden'); $('vsx').classList.add('hidden'); $('opp-box').classList.add('hidden');
@@ -456,9 +507,16 @@
     const pb = $('pre-ball');
     pb.appendChild(Icons.el('ball', 1, '#' + ('000000' + ball.color.toString(16)).slice(-6)));
     pb.appendChild(document.createTextNode(ball.name + ', ' + ball.weight + ' lb'));
+    // lane condition, side bets and tonight's event on the pre-match card
+    const pc = $('pre-cond');
+    const line = (icon, a, b, cls) => { const d = document.createElement('div'); d.className = 'res-line' + (cls ? ' ' + cls : ''); d.appendChild(Icons.el(icon, 0.84)); const sp = document.createElement('span'); sp.innerHTML = a; d.appendChild(sp); if (b) { const e = document.createElement('b'); e.textContent = b; d.appendChild(e); } pc.appendChild(d); };
+    line('drop', '<i>' + oil.name + '.</i> ' + oil.desc, '', 'cond');
+    if (n && n.goals) n.goals.forEach((g) => { const b = L.betInfo(g); line('target', b.text, '+$' + b.pay); });
+    const ev = n && !CHALLENGE && L.event;
+    if (ev && ev.kind === 'bowl') line(ev.icon, '<i>' + ev.name + '.</i> ' + ev.desc, '', 'cond');
     if (window.UI) UI.fadeIn();
     // for automated checks: finish a game from a list of frames
-    window.__bowl = { G, finish(rolls) { rolls.forEach((r, i) => { G.frames[i].rolls = r.slice(); }); G.frame = 9; computeScores(); renderSheet(); endGame(); } };
+    window.__bowl = { G, oil, finish(rolls, gutters) { rolls.forEach((r, i) => { G.frames[i].rolls = r.slice(); }); G.gutters = gutters || 0; G.frame = 9; computeScores(); renderSheet(); endGame(); } };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

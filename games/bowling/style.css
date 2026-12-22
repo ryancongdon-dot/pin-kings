@@ -55,7 +55,7 @@
   font: 400 var(--pl) 'Press Start 2P', monospace; color: var(--cream); text-shadow: 0 var(--u) 0 var(--ink), var(--u) 0 0 var(--ink), calc(var(--u) * -1) 0 0 var(--ink), 0 calc(var(--u) * -1) 0 var(--ink), 0 calc(var(--u) * 3) 0 rgba(8, 5, 18, .6);
   animation: call-in .18s steps(4) both; }
 .callout.big { font-size: calc(var(--pl) * 2); color: var(--gold); }
-.callout.opp { top: 22%; font-size: var(--p); color: var(--pink); }
+.callout.opp { top: 31%; font-size: var(--p); color: var(--pink); }
 @keyframes call-in { from { transform: translateX(-50%) translateY(calc(var(--u) * 8)); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 
 /* ---------- pre-match + results ---------- */
@@ -70,6 +70,15 @@
 .big-score .them { color: var(--pink); }
 .res-line { display: flex; justify-content: space-between; gap: calc(var(--u) * 6); padding: calc(var(--u) * 2) calc(var(--u) * 4); background: var(--night); margin-top: calc(var(--u) * 2); }
 .res-line b { color: var(--gold); }
+.res-line.bet.won b { color: var(--teal); }
+.res-line.bet.lost { opacity: .6; }
+.res-line.bet.lost b { color: var(--mist); }
+.pre-cond { margin-top: calc(var(--u) * 5); }
+.pre-cond .res-line { justify-content: flex-start; align-items: center; }
+.pre-cond .res-line span { flex: 1; }
+.pre-cond .res-line.cond span { color: var(--mist); }
+.pre-cond .res-line i { font-style: normal; font-weight: 700; color: var(--teal); }
+.callout.bet { top: 39%; font-size: var(--p); color: var(--teal); }
 .res-note { text-align: center; color: var(--sand); margin: calc(var(--u) * 4) 0 0; }
 
 /* portrait phones: one slider per row, throw button underneath */

@@ -12,7 +12,7 @@ const out = join(here, '..', 'www');
 const FILES = [
   'index.html', 'lanes.html', 'pizza.html', 'arcade.html',
   'main.css', 'style.css', 'mini.css',
-  'audio.js', 'league.js', 'story.js', 'main.js', 'game.js', 'scene3d.js', 'pizza.js', 'arcade.js',
+  'audio.js', 'league.js', 'story.js', 'journal.js', 'claw.js', 'main.js', 'game.js', 'scene3d.js', 'pizza.js', 'arcade.js',
   'manifest.webmanifest',
 ];
 const DIRS = ['px', 'vendor', 'icons'];

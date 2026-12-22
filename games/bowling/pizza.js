@@ -69,12 +69,23 @@
     else SLOTS_MINI.forEach((p, i) => R(c, cx + p[0], cy + p[1], 1, 1, TOP[tops[i % tops.length]].dot));
   }
 
+  // ---------- what tonight looks like ----------
+  // Toppings come back as Rosa's recipe box fills up; the Daily Special pays
+  // double; and some weeks bring a party, a date night, or a very important pie.
+  const OPEN = L ? L.toppings() : TOPS.map((t) => t.id);
+  const EV = (L && L.event && L.event.kind === 'pizza') ? L.event : null;
+  const VIP = EV && (EV.id === 'inspector' || EV.id === 'critic') ? { who: EV.id === 'critic' ? 'june' : 'inspector', id: EV.id } : null;
+  const shuffled = (a) => a.slice().sort(() => Math.random() - 0.5);
+  const same = (a, b) => a.slice().sort().join() === b.slice().sort().join();
+  const SPECIAL = (L && L.perk('special')) ? shuffled(OPEN).slice(0, 2) : null;
+  const NAME = { pep: 'pepperoni', mush: 'mushroom', olive: 'olive', basil: 'basil', pine: 'pineapple', onion: 'onion' };
+
   // ---------- state ----------
   const SEATS = 5, SHIFT_MS = 90000, CUT = 0.25;
   const CAST = ['vince', 'doreen', 'rex', 'mimi', 'kap', 'benny', 'gus', 'mac', 'sal'];
   const S = {
     seats: new Array(SEATS).fill(null), ticket: -1, on: [], oven: [null, null],
-    sales: 0, tips: 0, served: 0, perfect: 0, combo: 0, lost: 0,
+    sales: 0, tips: 0, served: 0, perfect: 0, combo: 0, lost: 0, specials: 0, vip: VIP ? 'due' : '',
     clock: SHIFT_MS, spawn: 500, rosa: { text: '', mood: 'smile', t: 0 }, over: false, seed: (Math.random() * 1e6) | 0,
   };
   const G = {};
@@ -129,6 +140,16 @@
       fr(W / 2 - sw / 2 - 52, sy - 2, 30, 22, (x, y, w, h) => { R(c, x, y, w, h, '#a9dcff'); R(c, x, y + h - 6, w, 6, '#6dd169'); PX.disc(c, x + w - 6, y + 5, 3, '#ffd13d'); R(c, x + 4, y + 6, 8, 8, '#d1383e'); R(c, x + 6, y + 10, 3, 4, '#552a22'); });
       fr(W / 2 + sw / 2 + 22, sy - 2, 30, 22, (x, y, w, h) => { R(c, x, y, w, h, '#1c1432'); PX.textC(c, 'PIE', x + w / 2, y + 2, P.gold3, 3); PX.textC(c, '$12', x + w / 2, y + 10, P.cream, 3); });
     }
+    // today's special, chalked up by the till
+    if (SPECIAL) {
+      const bx = W >= 330 ? Math.round(W / 2 + sw / 2 + 60) : W - 36, byy = W >= 330 ? sy - 4 : 24;
+      if (bx + 34 <= W) {
+        R(c, bx - 1, byy - 1, 36, 28, '#120d1f'); R(c, bx, byy, 34, 26, P.wood5); R(c, bx + 2, byy + 2, 30, 22, '#1f3b34');
+        PX.textC(c, 'SPECIAL', bx + 17, byy + 4, P.gold3, 3);
+        c.drawImage(TOP[SPECIAL[0]].icon, bx + 5, byy + 11); c.drawImage(TOP[SPECIAL[1]].icon, bx + 19, byy + 11);
+        G.specialBoard = true;
+      }
+    }
     // booth backs + checker rail behind the counter
     const by = G.cy - 24;
     for (let x = 0; x < W; x += 4) R(c, x, by - 4, 4, 4, ((x / 4) | 0) % 2 ? P.cream : P.red3);
@@ -180,11 +201,26 @@
     const seated = S.seats.filter(Boolean).map((c) => c.who);
     const free = CAST.filter((id) => !seated.includes(id));
     const who = (Math.random() < 0.45 && free.length) ? pick(free) : Chars.randomSpec(S.seed++);
-    const n = clamp(1 + Math.floor(S.served / 3) - (Math.random() < 0.25 ? 1 : 0), 1, 3);
-    const order = TOPS.map((t) => t.id).sort(() => Math.random() - 0.5).slice(0, n);
-    const max = Math.max(13000, 23000 - S.served * 350) + n * 1500;
-    S.seats[i] = { who, order, pat: max, max, state: 'in', t: 0, off: 48, mood: 'smile', claim: null, plate: null };
+    let n = clamp(1 + Math.floor(S.served / 3) - (Math.random() < 0.25 ? 1 : 0), 1, 3);
+    if (EV && EV.id === 'birthday') n = 1;                       // kids: one topping, and hurry
+    if (EV && EV.id === 'datenight') n = Math.random() < 0.5 ? 2 : 3;
+    let order = shuffled(OPEN).slice(0, n);
+    if (SPECIAL && !(EV && EV.id === 'birthday') && Math.random() < 0.3) order = SPECIAL.slice();
+    let max = Math.max(13000, 23000 - S.served * 350) + order.length * 1500;
+    if (EV && EV.id === 'datenight') max = Math.round(max * 1.4);
+    S.seats[i] = { who, order, pat: max, max, state: 'in', t: 0, off: 48, mood: 'smile', claim: null, plate: null, special: !!SPECIAL && same(order, SPECIAL) };
     sfx('blip');
+  }
+  // the inspector (or the critic) takes a seat part-way through the shift
+  function spawnVip() {
+    const empty = []; S.seats.forEach((s, i) => { if (!s) empty.push(i); });
+    if (!empty.length) return;
+    const i = empty.includes(2) ? 2 : pick(empty);
+    const order = shuffled(OPEN).slice(0, 2), max = 30000;
+    S.seats[i] = { who: VIP.who, order, pat: max, max, state: 'in', t: 0, off: 48, mood: 'neutral', claim: null, plate: null, vip: true, special: false };
+    S.vip = 'in';
+    sfx('select');
+    rosaSay(VIP.id === 'critic' ? 'That is June. Do NOT look at her. Perfect pie.' : 'Inspector is seated. His pie has to be PERFECT.', 'wow');
   }
 
   function select(i) {
@@ -196,6 +232,7 @@
     sfx('select');
   }
   function toggle(id) {
+    if (!OPEN.includes(id)) { sfx('error'); const b = G.bins[TOPS.findIndex((t) => t.id === id)]; M.float(b.x + 13, b.y - 4, 'RECIPE MISSING', P.red4, 3); rosaSay("That card is still missing from Nonna's box.", 'sad'); return; }
     if (S.ticket < 0) { sfx('error'); M.float(G.board.cx, G.board.cy - 34, 'TAKE AN ORDER FIRST', P.red4, 3); return; }
     const k = S.on.indexOf(id);
     if (k >= 0) S.on.splice(k, 1); else S.on.push(id);
@@ -221,7 +258,7 @@
       rosaSay('That one goes in the staff fridge.', 'sad'); return;
     }
     const q = quality(o.d), n = c.order.length, frac = clamp(c.pat / c.max, 0, 1);
-    const match = c.order.slice().sort().join() === o.tops.slice().sort().join();
+    const match = same(c.order, o.tops);
     let pay = 0, tip = 0, word, col = P.gold3;
     if (!match) { pay = 3; word = 'WRONG PIE'; col = P.red4; c.mood = 'angry'; S.combo = 0; sfx('bad'); rosaSay('Read the ticket twice, top it once.', 'angry'); }
     else if (q === 'perfect') {
@@ -233,6 +270,15 @@
     else { pay = 6; word = q === 'burnt' ? 'BURNT' : 'RAW'; col = P.red4; c.mood = 'sad'; S.combo = 0; sfx('bad');
       rosaSay(q === 'burnt' ? 'That is charcoal, kid. Watch the gauge.' : 'Still dough in the middle. Give it time.', 'sad'); }
     if (match) S.served++;
+    // the Daily Special rings up double when it is at least good
+    if (c.special && match && (q === 'perfect' || q === 'ok')) { pay *= 2; S.specials++; word = 'SPECIAL! ' + word; col = P.gold4; }
+    if (c.vip) {
+      const pass = match && q === 'perfect';
+      S.vip = pass ? 'pass' : 'fail';
+      word = pass ? (VIP.id === 'critic' ? 'RAVE REVIEW' : 'PASSED!') : (VIP.id === 'critic' ? 'HMM.' : 'WRITTEN UP'); col = pass ? P.green3 : P.red4;
+      rosaSay(pass ? (VIP.id === 'critic' ? 'She took a PHOTO of it. Kid!' : 'Clean sheet! He even smiled. Almost.') : (VIP.id === 'critic' ? 'She wrote something down. Not a good something.' : 'He is writing. Why is he writing so much?'), pass ? 'happy' : 'sad');
+      if (pass) sfx('fanfare');
+    }
     S.sales += pay; S.tips += tip;
     c.state = 'served'; c.t = 0; c.plate = { tops: o.tops, d: o.d };
     const x = G.sx(o.seat);
@@ -246,6 +292,7 @@
     c.state = 'angry'; c.t = 0; c.mood = 'angry'; S.lost++; S.combo = 0;
     if (S.ticket === i) { S.ticket = -1; S.on = []; }
     M.float(G.sx(i), G.cy - 54, 'TOO SLOW', P.red4, 3); sfx('bad');
+    if (c.vip) { S.vip = 'fail'; rosaSay(VIP.id === 'critic' ? 'June left hungry. That is the review.' : 'He left without his pie. That is a write-up.', 'angry'); return; }
     rosaSay(pick(['We just lost a customer!', 'Faster, kid. They have league in an hour.']), 'angry');
   }
 
@@ -255,7 +302,8 @@
     S.clock -= dt;
     if (S.clock <= 0) { end(); return; }
     S.spawn -= dt;
-    if (S.spawn <= 0) { spawn(); S.spawn = Math.max(2300, 4600 - (SHIFT_MS - S.clock) / 25); }
+    if (S.spawn <= 0) { spawn(); S.spawn = Math.max(2300, 4600 - (SHIFT_MS - S.clock) / 25) * (EV && EV.id === 'birthday' ? 0.62 : EV && EV.id === 'datenight' ? 1.2 : 1); }
+    if (S.vip === 'due' && S.clock < SHIFT_MS - 16000 && S.clock > 26000) spawnVip();
     for (let i = 0; i < SEATS; i++) {
       const c = S.seats[i]; if (!c) continue;
       c.t += dt;
@@ -318,6 +366,8 @@
       const fill = active ? P.gold4 : s.claim === 'oven' ? '#ffd9b0' : P.cream;
       M.bubble(c, x - (w >> 1), y, w, 20, x, fill, active ? P.gold1 : '#120d1f');
       if (active) PX.frame(c, x - (w >> 1) - 2, y - 2, w + 4, 24, P.gold3);
+      if (s.vip) { PX.frame(c, x - (w >> 1) - 1, y - 1, w + 2, 22, Math.floor(t / 260) % 2 ? P.red3 : P.red4); PX.textC(c, VIP.id === 'critic' ? 'CRITIC' : 'INSPECTOR', x, y - 8, P.red4, 3); }
+      else if (s.special) { PX.textC(c, 'SPECIAL X2', x, y - 8, P.gold3, 3); }
       const ix = x - Math.floor((n * 11 - 1) / 2);
       s.order.forEach((id, k) => c.drawImage(TOP[id].icon, ix + k * 11, y + 2));
       const f = clamp(s.pat / s.max, 0, 1);
@@ -332,6 +382,11 @@
       R(c, b.x - 1, b.y - 1, b.w + 2, b.h + 2, '#120d1f');
       R(c, b.x, b.y, b.w, b.h, on ? P.gold3 : '#5a5870'); R(c, b.x, b.y, b.w, 1, on ? P.gold4 : '#8a88a0');
       R(c, b.x + 2, b.y + 2, b.w - 4, b.h - 4, on ? '#4a3a1c' : '#1f1a30');
+      if (!OPEN.includes(tp.id)) {                               // recipe card not found yet
+        c.globalAlpha = 0.22; c.drawImage(tp.icon, b.x + 3, b.y + 3, 20, 20); c.globalAlpha = 1;
+        R(c, b.x + 9, b.y + 12, 8, 7, '#8a88a0'); R(c, b.x + 9, b.y + 12, 8, 1, '#d7d5e4'); PX.frame(c, b.x + 10, b.y + 8, 6, 5, '#8a88a0'); R(c, b.x + 12, b.y + 14, 2, 3, '#1f1a30');
+        return;
+      }
       c.drawImage(tp.icon, b.x + 3, b.y + 3, 20, 20);
       if (FINE) PX.text(c, tp.key.toUpperCase(), b.x + 3, b.y + 3, on ? P.gold4 : P.mist, 3);
     });
@@ -403,10 +458,25 @@
     const mult = L ? L.pizzaMult() : 1;
     const base = Math.round(S.sales * CUT), cut = Math.round(S.sales * CUT * mult);
     const rows = [['Served ' + S.served + ' pizzas, ' + S.perfect + ' perfect', 'Sales $' + S.sales], ['Your cut (' + Math.round(CUT * 100) + '%)', '$' + base]];
+    if (S.specials) rows[0][0] += ', ' + S.specials + ' special' + (S.specials > 1 ? 's' : '');
     if (mult > 1) rows.push(['Busy-night bonus', '+$' + (cut - base)]);
-    rows.push(['Tips', '$' + S.tips]);
+    const tips = (L && L.perk('tips')) ? Math.round(S.tips * 1.5) : S.tips;
+    rows.push([tips > S.tips ? "Tips (Nonna's tip jar)" : 'Tips', '$' + tips]);
+    // tonight's event
+    let extra = 0;
+    if (EV && EV.pay > 1) { extra = Math.round((cut + tips) * (EV.pay - 1)); rows.push([EV.name, '+$' + extra]); }
+    if (VIP && VIP.id === 'inspector') {
+      if (S.vip === 'pass') { extra += 25; rows.push(['Clean inspection', '+$25']); }
+      else if (S.vip === 'fail') { extra -= Math.min(15, cut + tips); rows.push(['Inspection fine', '-$' + Math.min(15, cut + tips)]); }
+      else rows.push(['Inspection', 'he never got his pie']);
+    }
+    if (VIP && VIP.id === 'critic') {
+      if (S.vip === 'pass') { extra += 20; rows.push(['Rave review', '+$20']); }
+      else rows.push(["June's review", S.vip === 'fail' ? 'lukewarm' : 'not tonight']);
+    }
     const great = S.sales >= 200, ok = S.sales >= 100;
-    M.finish({ kind: 'pizza', from: 'rosa', who: 'rosa', whoName: 'Rosa', title: 'Shift over', pay: cut + S.tips, good: 55, rows,
+    const record = (pay) => { L.bump('pies', S.served); L.bump('perfect', S.perfect); L.maxStat('bestPizza', pay); if (VIP && VIP.id === 'critic' && S.vip === 'pass') L.bump('critic', 1); };
+    M.finish({ kind: 'pizza', from: 'rosa', who: 'rosa', whoName: 'Rosa', title: 'Shift over', pay: Math.max(0, cut + tips + extra), good: 55, rows, record,
       mood: great ? 'happy' : ok ? 'smile' : 'neutral',
       quote: great ? 'You can work my counter any night, kid.' : ok ? 'Not bad. The register is happy.' : 'Slow night. It happens. Wash up.' });
   }
@@ -415,12 +485,18 @@
     refs = M.hud([{ id: 'money', icon: 'coin', text: '$0' }, { id: 'served', icon: 'pizza' }, { id: 'combo', icon: 'flame', text: 'x0' }, { id: 'clock', icon: 'clock', text: M.clock(SHIFT_MS), cls: 'clock' }],
       () => UI.confirm('Clock out early?', 'You keep what you have earned so far. The shift still counts.', 'Clock out', 'Keep working', end));
     M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, key, bars: ['#170f2b', '#262038'] });
-    M.brief({ title: 'Dinner rush', icon: 'pizza', who: 'rosa', from: 'rosa',
-      quote: 'Ninety seconds of rush. Orders are in the bubbles. Do not burn my pies.',
+    const notes = [];
+    if (EV) notes.push([EV.icon, EV.name, EV.desc + (EV.pay > 1 ? ' Pay x' + EV.pay + '.' : '')]);
+    if (SPECIAL) notes.push(['star', 'Daily Special: ' + NAME[SPECIAL[0]] + ' and ' + NAME[SPECIAL[1]], 'That pie rings up double.']);
+    M.brief({ title: EV ? EV.name : 'Dinner rush', icon: 'pizza', who: 'rosa', from: 'rosa', notes,
+      quote: EV && EV.id === 'birthday' ? 'Twelve kids, one cake, zero patience. Keep the pies moving.'
+        : EV && EV.id === 'datenight' ? 'Candles are lit. Tonight we cook slow and we cook right.'
+        : VIP ? 'Cook like normal. And when our guest sits down, cook like your life depends on it.'
+        : 'Ninety seconds of rush. Orders are in the bubbles. Do not burn my pies.',
       steps: [['chat', '<b>Tap a customer</b> to take their order.'], ['pizza', '<b>Add the toppings</b> in their bubble, then <b>Bake</b>.'],
         ['flame', 'Two oven decks. <b>Tap a deck</b> to pull the pie while the needle is in the <b>green</b>.'], ['coin', 'You keep a cut of the sales and all of the tips.']],
       onStart: () => rosaSay('Orders up top. Build it, bake it, serve it.', 'smile') });
-    window.__pz = { S, G, down, key, end };
+    window.__pz = { S, G, down, key, end, OPEN, EV, VIP, SPECIAL, spawnVip, quality };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

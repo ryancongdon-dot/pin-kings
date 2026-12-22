@@ -1,11 +1,11 @@
 // sw.js — offline support. Network first, so a refresh always gets the newest
 // build when you are online; the cached copy is only used when the network fails.
-const CACHE = 'pinkings-v1';
+const CACHE = 'pinkings-v2';
 const SHELL = [
   './', 'index.html', 'lanes.html', 'pizza.html', 'arcade.html',
   'main.css', 'style.css', 'mini.css', 'px/ui.css',
   'px/px.js', 'px/chars.js', 'px/icons.js', 'px/world.js', 'px/ui.js', 'px/mini.js',
-  'audio.js', 'league.js', 'story.js', 'main.js', 'game.js', 'scene3d.js', 'pizza.js', 'arcade.js',
+  'audio.js', 'league.js', 'story.js', 'journal.js', 'claw.js', 'main.js', 'game.js', 'scene3d.js', 'pizza.js', 'arcade.js',
   'vendor/three.min.js', 'vendor/cannon.min.js',
   'px/fonts/pixelify-sans-latin-400-normal.woff2', 'px/fonts/pixelify-sans-latin-600-normal.woff2',
   'px/fonts/pixelify-sans-latin-700-normal.woff2', 'px/fonts/press-start-2p-latin-400-normal.woff2',

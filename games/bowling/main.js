@@ -26,7 +26,9 @@
     const n = Math.min(5, 1 + L.slot + Math.floor(L.buzz() / 2));
     const order = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [r(), i]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
     const bowlers = order.slice(0, n);
-    world = World.build({ upgrades: L.upgrades, slot: L.slot, champion: L.titles > 0, bowlers });
+    world = World.build({ upgrades: L.upgrades, slot: L.slot, champion: L.titles > 0, bowlers,
+      shelf: { pin: L.hasItem('trophy:pin'), plaque: L.hasItem('trophy:plaque'), towel: L.hasItem('trophy:towel'), claw: L.hasItem('trophy:claw') },
+      claw: L.perk('claw'), deed: S.ch >= 6, check: L.boss.wins > 0 });
     world.bowlers = bowlers;
     fg = World.foreground();
 
@@ -38,6 +40,10 @@
     add('gus', SPOTS.gus, 201); add('rosa', SPOTS.rosa, 201); add('sal', SPOTS.sal, 201); add('mac', SPOTS.mac, 208);
     rivalId = L.done ? null : S.rivalOf(L.currentOpp());
     if (rivalId) add(rivalId, 612, 212, { rival: true });
+    const vale = S.present('vale'), dutch = S.present('dutch'), june = S.present('june');
+    if (vale) add('vale', 206, 212);
+    if (dutch) add('dutch', vale ? 224 : 206, 213);
+    if (june) add('june', 716, 212);
     bowlers.forEach((lane, k) => add(Chars.randomSpec(L.week * 13 + lane * 5 + L.season), World.lanes.lpx(World.lanes.laneCx(lane), 189) + (k % 2 ? 7 : -7), 190, { kind: 'back', upper: true }));
     const crowd = Math.min(8, 2 + L.buzz() + L.slot);
     const others = Object.keys(S.TEAM_RIVAL).map((t) => S.TEAM_RIVAL[t]).filter((id) => id !== rivalId);
@@ -59,6 +65,8 @@
       { id: 'sal', x: SPOTS.sal, r: 24, icon: 'chat', label: 'Talk to Sal', hit: [1108, 150, 40, 52], mk: [1128, 146] },
     ];
     if (rivalId) stations.push({ id: 'rival', x: 590, r: 14, icon: 'chat', label: 'Talk to ' + rv, hit: [598, 164, 28, 50], mk: [612, 160] });
+    if (vale || dutch) stations.push({ id: vale ? 'vale' : 'dutch', x: 186, r: 12, icon: 'chat', label: 'Talk to ' + (vale ? 'Vale' : 'Dutch'), hit: [194, 164, dutch && vale ? 44 : 26, 50], mk: [206, 160] });
+    if (june) stations.push({ id: 'june', x: 696, r: 12, icon: 'chat', label: 'Talk to June', hit: [704, 164, 26, 50], mk: [716, 160] });
     if (L.hasUpgrade('jukebox')) stations.push({ id: 'jukebox', x: SPOTS.jukebox, r: 14, icon: 'note', label: 'Jukebox', hit: [655, 166, 26, 44], mk: [668, 162] });
   }
 
@@ -124,6 +132,10 @@
 
   function mkOf(s) { return typeof s.mk === 'function' ? s.mk() : s.mk; }
   function alertOn(s) {
+    if (S.questAlert(s.id)) return true;
+    if (s.id === 'vale' || s.id === 'dutch') return L.bossReady();
+    const ev = L.event;
+    if (ev && L.shifts > 0 && ((ev.kind === 'pizza' && s.id === 'rosa') || (ev.kind === 'repair' && s.id === 'mac'))) return true;
     if (s.id === 'lanes') return !L.done && L.shifts === 0;
     if (s.id === 'gus') return L.done || L.upgradeCatalog().some((u) => !L.hasUpgrade(u.id) && L.money >= u.price);
     if (s.id === 'rival') return !sessionStorage.getItem(banterKey());
@@ -213,11 +225,39 @@
     const g = $('goal');
     if (L.done) g.innerHTML = '<span>Season over. Talk to <b>Gus</b> to start the next one.</span>';
     else {
-      const n = L.beginNight();
+      const n = L.beginNight(), ev = L.event;
       g.innerHTML = '<span>' + (L.shifts > 0
         ? 'This week: <b>' + n.opp + '</b>, beat <b>' + n.oppScore + '</b>. ' + L.shifts + ' free shift' + (L.shifts > 1 ? 's' : '') + ' first.'
-        : 'League night! Head to the lanes. <b>' + n.opp + '</b>, beat <b>' + n.oppScore + '</b>.') + '</span>';
+        : 'League night! Head to the lanes. <b>' + n.opp + '</b>, beat <b>' + n.oppScore + '</b>.') +
+        (ev ? ' <span class="px-teal">' + ev.name + (ev.kind === 'pizza' ? " at Rosa's." : ev.kind === 'repair' ? " at Mac's." : '.') + '</span>' : '') + '</span>';
     }
+    const jb = $('btn-journal'), dot = jb.querySelector('.j-dot');
+    if (Journal.alert() && !dot) jb.appendChild(UI.h('i', 'j-dot')); else if (!Journal.alert() && dot) dot.remove();
+  }
+
+  // ------------------------------------------------------------ story beats
+  // Chapters, reactions and announcements play when you walk in, and again
+  // whenever something that could turn the page has just happened.
+  const worldSig = () => [S.ch, L.boss.open, L.boss.wins, L.itemsOf('trophy').length, L.perk('claw'), L.titles].join();
+  function toasts(list) { list.forEach((m, i) => setTimeout(() => { if (mode === 'play') UI.toast(m, 3600); }, i * 3800)); }
+  function storyBeat(first) {
+    const sig = worldSig();
+    S.onHubLoad((r) => {
+      if (worldSig() !== sig) { buildWorld(); near = null; paintAct(); }
+      hud();
+      const msgs = (r && r.toasts) || [];
+      if (r && r.intro) msgs.unshift('Walk with A / D or tap the floor. Tap people to talk.');
+      if (r && r.ending) ending(msgs); else { toasts(msgs); if (first && L.done) seasonOver(); }
+    });
+  }
+  // a quest scene may hand out a reward that changes the room
+  function withQuest(who, openMenu) {
+    const sig = worldSig();
+    S.talk(who, (msg) => {
+      if (!msg) { openMenu(); return; }
+      if (worldSig() !== sig) { buildWorld(); near = null; paintAct(); }
+      hud(); sfx('good'); UI.toast(msg, 4600);
+    });
   }
 
   // ------------------------------------------------------------ talking
@@ -228,7 +268,7 @@
   const banterKey = () => 'pk_banter_' + L.season + '_' + L.week;
   function go(url, from) { sessionStorage.setItem('pk_from', from || ''); UI.go(url); }
 
-  function refresh(msg) { buildWorld(); hud(); near = null; paintAct(); if (msg) UI.toast(msg); }
+  function refresh(msg, ms) { buildWorld(); hud(); near = null; paintAct(); if (msg) UI.toast(msg, ms); }
 
   const ACT = {
     door() {
@@ -238,37 +278,60 @@
       menu({ who: 'narrator', text: 'The street outside. Head out for a while?' }, items);
     },
     gus() {
-      const items = [];
-      if (L.done) items.push({ label: 'Start season ' + (L.season + 1), icon: 'trophy', cls: '', run: newSeason });
-      items.push({ label: 'Fix up the alley', icon: 'bolt', cls: L.done ? 'ghost' : '', run: openRenovations });
-      items.push({ label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('gus')) });
-      menu({ who: 'gus', text: L.done ? "Season's in the books. Ready to go again?" : 'What do you need, kid?', mood: 'smile' }, items);
+      withQuest('gus', () => {
+        const items = [];
+        if (L.done) items.push({ label: 'Start season ' + (L.season + 1), icon: 'trophy', cls: '', run: newSeason });
+        if (S.ch >= 2 && L.noteLeft > 0) items.push({ label: 'Pay the bank note', icon: 'bill', cls: L.done ? 'ghost' : '', note: '$' + L.noteLeft + ' left', run: openLedger });
+        items.push({ label: 'Fix up the alley', icon: 'bolt', cls: 'ghost', run: openRenovations });
+        items.push({ label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('gus')) });
+        menu({ who: 'gus', text: L.done ? "Season's in the books. Ready to go again?" : 'What do you need, kid?', mood: 'smile' }, items);
+      });
     },
     rosa() {
-      menu({ who: 'rosa', text: 'Hey hey! Hungry, or looking for work?', mood: 'happy' }, [
-        { label: 'Work a pizza shift', icon: 'pizza', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : '', run: () => go('pizza.html', 'rosa') },
-        { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('rosa')) },
-      ]);
+      withQuest('rosa', () => {
+        const ev = L.event, on = ev && ev.kind === 'pizza';
+        menu({ who: 'rosa', text: on ? ev.name + ' tonight. ' + ev.desc : 'Hey hey! Hungry, or looking for work?', mood: on ? 'wow' : 'happy' }, [
+          { label: 'Work a pizza shift', icon: 'pizza', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : (on ? ev.name : ''), run: () => go('pizza.html', 'rosa') },
+          { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('rosa')) },
+        ]);
+      });
     },
     mac() {
-      menu({ who: 'mac', text: "Yo. Got a pile of busted machines if you're bored.", mood: 'smile' }, [
-        { label: 'Work a repair shift', icon: 'wrench', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : '', run: () => go('arcade.html', 'mac') },
-        { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('mac')) },
-      ]);
+      withQuest('mac', () => {
+        const ev = L.event, on = ev && ev.kind === 'repair';
+        menu({ who: 'mac', text: on ? ev.name + '. ' + ev.desc : "Yo. Got a pile of busted machines if you're bored.", mood: on ? 'wow' : 'smile' }, [
+          { label: 'Work a repair shift', icon: 'wrench', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : (on ? ev.name : ''), run: () => go('arcade.html', 'mac') },
+          { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('mac')) },
+        ]);
+      });
     },
     sal() {
-      menu({ who: 'sal', text: 'Looking, or buying?', mood: 'smug' }, [
-        { label: 'Browse the wall', icon: 'bag', cls: '', run: openShop },
-        { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('sal')) },
-      ]);
+      withQuest('sal', () => {
+        const items = [{ label: 'Browse the wall', icon: 'bag', cls: '', run: openShop }];
+        if (L.questStep('mac') === 1 && !L.perk('belt')) items.push({ label: 'Old drive belt', icon: 'gear', cls: '', disabled: L.money < 40, note: '$40', run: () => {
+          if (!L.spend(40)) { sfx('error'); return; }
+          L.setPerk('belt'); sfx('buy'); hud();
+          UI.say([{ who: 'sal', text: 'That belt? It is off a 1984 ball drill. Forty dollars.', mood: 'neutral' }, { who: 'sal', text: 'And tell Mac we are still not even.', mood: 'smug' }], () => UI.toast('Got the drive belt. Take it to Mac.', 3200));
+        } });
+        items.push({ label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('sal')) });
+        menu({ who: 'sal', text: 'Looking, or buying?', mood: 'smug' }, items);
+      });
     },
+    june() {
+      withQuest('june', () => menu({ who: 'june', text: 'Got a story for me?', mood: 'smile' }, [
+        { label: 'Read the clippings', icon: 'paper', cls: '', run: () => Journal.open('stuff') },
+        { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('june')) },
+      ]));
+    },
+    vale() { bossMenu('vale'); },
+    dutch() { bossMenu('dutch'); },
     board: openLeague,
     lanes() {
       const items = [];
       let text = 'Season over. The lanes are open for practice.';
       if (!L.done) {
         const n = L.beginNight();
-        text = 'Week ' + n.week + ': Pin Kings vs ' + n.opp + '. Beat ' + n.oppScore + ' to win the night.';
+        text = 'Week ' + n.week + ': Pin Kings vs ' + n.opp + '. Beat ' + n.oppScore + ' to win the night. Lanes: ' + (L.OIL[n.oil] || L.OIL.house).name + '.';
         items.push({ label: 'Bowl league night', icon: 'trophy', cls: '', run: startLeague });
       }
       items.push({ label: 'Practice game', icon: 'pin', run: () => go('lanes.html?mode=practice', 'lanes') });
@@ -279,6 +342,8 @@
       S.rivalBanter(L.currentOpp());
     },
     claw() {
+      if (L.perk('claw')) { Claw.open(() => hud()); return; }
+      if (L.questStep('mac') >= 0) { UI.say([{ who: 'narrator', text: ['The claw machine. Mac says the drive belt snapped in 2011.', 'Out of order. A plush octopus presses its face to the glass.'][(ACT._claw = ((ACT._claw || 0) + 1)) % 2] }]); return; }
       const gags = ['The claw machine. It has not paid out since 2011.', 'A plush octopus stares back at you. It knows.', 'OUT OF ORDER, says a note. Underneath, in pen: "always was."', 'You feel around for a quarter. The claw twitches hopefully.'];
       ACT._claw = ((ACT._claw || 0) + 1) % gags.length;
       UI.say([{ who: 'narrator', text: gags[ACT._claw] }]);
@@ -296,7 +361,61 @@
     else proceed();
   }
 
+  // Vale (or, once he is gone, Dutch on his own) offers the challenge match
+  function bossMenu(who) {
+    const items = [];
+    if (L.boss.open) items.push({ label: 'Bowl against Dutch', icon: 'trophy', cls: '', disabled: !L.bossReady(), note: L.bossReady() ? 'around ' + L.bossTarget() : 'come back next week', run: startChallenge });
+    items.push({ label: 'Chat', icon: 'chat', run: () => UI.say(S.chat(who)) });
+    if (who === 'vale' && S.present('dutch')) items.push({ label: 'Talk to Dutch', icon: 'chat', run: () => UI.say(S.chat('dutch')) });
+    menu(who === 'vale' ? { who: 'vale', text: L.boss.open ? 'Ready to lose to a professional?' : 'Yes? I am a busy man.', mood: 'smug' }
+      : { who: 'dutch', text: 'Rematch? I have the time.', mood: 'smile' }, items);
+  }
+  function startChallenge() {
+    const first = L.boss.wins === 0;
+    UI.confirm('The Vale Invitational', 'One game against <b>Dutch Marlowe</b>. He bowls around <b>' + L.bossTarget() + '</b>.<br>The lanes are freshly oiled: the ball hooks less.<br>' +
+      (first ? 'Win, and <b>$' + L.bossCut + '</b> comes off the bank note.' : 'Win, and Dutch pays you <b>$150</b>.') + '<br><span class="px-dim">One try a week. It does not use a shift.</span>',
+      'Bowl', 'Not yet', () => { L.beginChallenge(); go('lanes.html?mode=challenge', 'vale'); });
+  }
+
   // ------------------------------------------------------------ windows
+  function openLedger() {
+    const w = UI.win({ title: 'The bank note', icon: 'bill', size: 'narrow', headRight: moneyTag(), onClose: () => storyBeat(), body: (el) => {
+      const paid = L.notePaid, tot = L.noteTotal, left = L.noteLeft;
+      const box = UI.h('div', 'ledger',
+        '<div class="big-line">$' + paid + ' / $' + tot + '</div>' +
+        '<span class="px-bar gold"><i style="width:' + Math.round(paid / tot * 100) + '%"></i></span>' +
+        '<div class="center px-dim">$' + left + ' still owed. Gus writes every payment in the ledger.</div>');
+      const pay = UI.h('div', 'pay');
+      const amounts = [25, 100, 250].filter((a) => a < left);
+      const all = Math.min(L.money, left);
+      const btn = (amt, label) => {
+        const b = UI.h('button', 'px-btn small' + (label ? ' teal' : ''), label || 'Pay $' + amt);
+        if (amt <= 0 || L.money < amt) b.disabled = true;
+        b.addEventListener('click', () => {
+          if (!L.payNote(amt)) { sfx('error'); return; }
+          sfx('buy'); hud(); w.close(true);
+          if (L.noteLeft > 0) openLedger(); else storyBeat();
+        });
+        pay.appendChild(b);
+      };
+      amounts.forEach((a) => btn(a));
+      btn(all, all >= left ? 'Pay it off: $' + left : 'All I have: $' + all);
+      box.appendChild(pay); el.appendChild(box);
+    } });
+  }
+
+  // the note is paid: the story's ending, then the game carries on
+  function ending(after) {
+    sfx('fanfare');
+    const row = (a, b) => '<div class="res"><span style="flex:1">' + a + '</span><span class="px-gold">' + b + '</span></div>';
+    UI.win({ title: 'Strike Valley is saved', icon: 'star', size: 'narrow', closable: false, onClose: () => toasts(after || []), body:
+      '<div class="big-line">PAID IN FULL</div>' +
+      row('Seasons played', L.season) + row('League wins', L.wins) + row('League titles', L.titles) +
+      row('Best game', Math.max(L.best || 0, L.stats.high || 0) || '-') + row('Money earned', '$' + (L.stats.earned || 0)) +
+      '<p class="center px-dim">Thank you for playing Pin Kings.<br>The league goes on: defend your title, fill the shelf, finish your journal. And Dutch still wants a rematch.</p>',
+      buttons: [{ label: 'Keep playing', onClick: () => toasts(after || []) }] });
+  }
+
   const hexOf = (n) => '#' + ('000000' + n.toString(16)).slice(-6);
   function moneyTag() { const d = UI.h('div', 'px-chip', Icons.html('coin') + '<span class="px-num">$' + L.money + '</span>'); Icons.hydrate(d); return d; }
 
@@ -361,6 +480,11 @@
       weeks += '<div class="res' + (next ? ' next' : '') + '"><span class="wk">WK' + (i + 1) + '</span><span class="grow" style="flex:1">' + sched[i] + '</span>' +
         (r ? '<span class="' + (r.win ? 'w' : 'l') + '">' + (r.win ? 'W' : 'L') + ' ' + r.you + '-' + r.oppScore + '</span>' : next ? '<span class="px-gold">beat ' + L.beginNight().oppScore + '</span>' : '<span class="px-dim">-</span>') + '</div>';
     }
+    if (!L.done) {
+      const n = L.beginNight(), line = (a, b) => '<div class="res"><span class="grow" style="flex:1">' + a + '</span><span class="px-teal">' + b + '</span></div>';
+      weeks += line('Lanes this week', (L.OIL[n.oil] || L.OIL.house).name);
+      n.goals.forEach((g) => { const b = L.betInfo(g); weeks += line(b.text, '+$' + b.pay); });
+    }
     const btns = L.done ? [{ label: 'Start season ' + (L.season + 1), icon: 'trophy', onClick: newSeason }] : [];
     UI.win({ title: 'Strike Valley League', icon: 'trophy', size: 'wide', buttons: btns, body:
       '<div class="two"><div><div class="sect">STANDINGS - SEASON ' + L.season + '</div><table class="px-table"><tr><th>#</th><th>TEAM</th><th class="n">W-L</th><th class="n">PINS</th></tr>' + rows + '</table></div>' +
@@ -377,13 +501,13 @@
       '<div class="res"><span style="flex:1">Record</span><span class="px-gold">' + me.w + '-' + me.l + '</span></div>' +
       '<div class="res"><span style="flex:1">Best game</span><span class="px-gold">' + (L.best || '-') + '</span></div>' +
       '<div class="res"><span style="flex:1">Cash</span><span class="px-gold">$' + L.money + '</span></div>' +
-      '<p class="center px-dim">' + (champ ? 'The cup is on the shelf by the league board.' : 'Your cash, balls and renovations carry over.') + '<br>Next season the league gets tougher.</p>',
+      '<p class="center px-dim">' + (champ ? 'The cup is on the shelf, and the $' + L.titlePurse + ' league purse is yours.' : 'Your cash, balls and renovations carry over.') + '<br>Next season the league gets tougher.</p>',
       buttons: [{ label: 'Start season ' + (L.season + 1), icon: 'trophy', onClick: newSeason }, { label: 'Stay a while', cls: 'ghost' }] });
   }
   function newSeason() {
     L.startSeason(); S.newSeason(); sfx('good');
     refresh('Season ' + L.season + ', week 1. Here we go.');
-    S.onHubLoad();
+    storyBeat();
   }
 
   function openMenu() {
@@ -398,6 +522,7 @@
       };
       if (A) { tog('Sound effects', A.sfx, (v) => A.setSfx(v)); tog('Music', A.music, (v) => A.setMusic(v)); }
       const link = (label, icon, fn, cls) => { const b = UI.h('button', 'px-btn ' + (cls || 'ghost')); b.style.width = '100%'; b.style.margin = 'calc(var(--u) * 2) 0'; b.appendChild(Icons.el(icon, 0.84)); b.appendChild(UI.h('span', null, label)); b.addEventListener('click', () => { sfx('select'); api.close(true); fn(); }); el.appendChild(b); };
+      if (mode === 'play') link('Journal', 'book', () => Journal.open());
       link('How to play', 'chat', openHelp);
       link('Credits', 'star', openCredits);
       if (mode === 'play') link('Title screen', 'door', showTitle);
@@ -408,8 +533,10 @@
     UI.win({ title: 'How to play', icon: 'chat', body: '<div class="help">' +
       '<p><b>Walk</b> with <span class="k">A</span> <span class="k">D</span> or the arrow keys, or tap where you want to go. Press <span class="k">E</span> or tap a person to talk.</p>' +
       '<p><b>Each week</b> you get two free shifts. Spend them at Rosa\'s pizza counter or Mac\'s repair bench for cash, then bowl <b>league night</b> at the lanes.</p>' +
-      '<p><b>Bowling:</b> set your aim, power, curve and spin. The line on the lane shows the shot. Beat the other team\'s score to win the night.</p>' +
-      '<p><b>Cash</b> buys better balls from Sal and renovations from Gus. Every renovation changes the alley and comes with a perk.</p>' +
+      '<p><b>Bowling:</b> set your aim, power, curve and spin. The line on the lane shows the shot. Beat the other team\'s score to win the night. Side bets pay extra, win or lose.</p>' +
+      '<p><b>Lanes change</b> from week to week. Dry boards hook more, fresh oil hooks less. A practice game shows you how they play.</p>' +
+      '<p><b>Cash</b> buys better balls from Sal and renovations from Gus, and pays down the bank note. Every renovation changes the alley and comes with a perk.</p>' +
+      '<p><b>People</b> with a <b>!</b> over their head have something for you. Your <b>journal</b> (<span class="k">J</span> or the book button) tracks the story, quests and everything you have collected.</p>' +
       '<p><b>Finish first</b> after six weeks to win the league. Then do it again against tougher teams.</p></div>' });
   }
   function openCredits() {
@@ -462,14 +589,11 @@
     $('hud').classList.remove('hidden'); $('pad').classList.remove('hidden'); $('turn-hint').classList.remove('hidden');
     setTimeout(() => $('turn-hint').classList.add('hidden'), 9000);
     const from = sessionStorage.getItem('pk_from'); sessionStorage.removeItem('pk_from');
-    player.x = ({ lanes: 470, rosa: 744, mac: 934 })[from] || 104;
+    player.x = ({ lanes: 470, rosa: 744, mac: 934, vale: 186 })[from] || 104;
     player.dir = 1; player.target = null; player.still = 9;
     cam = clamp(player.x - st.W / 2, 0, Math.max(0, WW - st.W));
     buildWorld(); hud();
-    S.onHubLoad((r) => {
-      if (r && r.intro) UI.toast('Walk with A / D or tap the floor. Tap people to talk.', 5200);
-      if (L.done) seasonOver();
-    });
+    storyBeat(true);
   }
 
   // ------------------------------------------------------------ input
@@ -479,6 +603,7 @@
       if (KM[e.key]) { keys[KM[e.key]] = true; e.preventDefault(); return; }
       if (mode !== 'play' || UI.busy()) return;
       if (e.key === 'e' || e.key === 'E' || e.key === 'Enter' || e.key === ' ') { interact(); e.preventDefault(); }
+      else if (e.key === 'j' || e.key === 'J') { sfx('tick'); Journal.open(); }
       else if (e.key === 'Escape' || e.key === 'm') openMenu();
     });
     window.addEventListener('keyup', (e) => { if (KM[e.key]) keys[KM[e.key]] = false; });
@@ -508,6 +633,8 @@
     $('act').addEventListener('click', () => interact());
     $('btn-menu').appendChild(Icons.el('gear', 1));
     $('btn-menu').addEventListener('click', () => { sfx('tick'); openMenu(); });
+    $('btn-journal').appendChild(Icons.el('book', 1));
+    $('btn-journal').addEventListener('click', () => { if (UI.busy()) return; sfx('tick'); Journal.open(); });
     $('btn-continue').addEventListener('click', () => { sfx('select'); startPlay(); });
     $('btn-new').addEventListener('click', () => {
       const fresh = () => { L.resetAll(); S.reset(); sessionStorage.removeItem('pk_from'); sfx('select'); startPlay(); };

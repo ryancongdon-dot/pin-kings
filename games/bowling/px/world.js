@@ -164,6 +164,15 @@ const World = (() => {
       R(c, bx - 2, by - 58, 38, 4, '#552a22'); R(c, bx - 2, by - 58, 38, 1, '#9a5631');
       if (opt.champion) { R(e, bx + 12, by - 70, 8, 6, '#ffd13d'); R(e, bx + 10, by - 70, 12, 2, '#fff2a6'); R(e, bx + 15, by - 64, 2, 4, '#d6951a'); R(e, bx + 12, by - 60, 8, 2, '#84520f'); G(bx + 16, by - 66, 10, '#ffd13d', 0.4); }
       else { R(c, bx + 13, by - 60, 6, 2, '#6b3620'); }
+      // the shelf fills up as Gus's quest goes on
+      const sh = opt.shelf || {};
+      if (sh.pin) { R(e, bx + 2, by - 67, 2, 2, '#ffffff'); R(e, bx + 2, by - 65, 2, 1, '#d1383e'); R(e, bx + 1, by - 64, 4, 6, '#ffffff'); R(e, bx + 4, by - 64, 1, 6, '#d7d5e4'); }
+      if (sh.claw) { R(e, bx + 7, by - 63, 3, 2, '#ffd13d'); R(e, bx + 6, by - 61, 1, 3, '#d6951a'); R(e, bx + 10, by - 61, 1, 3, '#d6951a'); R(e, bx + 8, by - 65, 1, 2, '#fff2a6'); }
+      if (sh.plaque) { R(e, bx + 24, by - 68, 10, 10, '#d99244'); R(e, bx + 25, by - 67, 8, 8, '#f7edd6'); R(e, bx + 26, by - 65, 6, 1, '#737189'); R(e, bx + 26, by - 63, 6, 1, '#737189'); R(e, bx + 26, by - 61, 4, 1, '#d1383e'); }
+      if (sh.towel) { R(e, bx + 30, by - 54, 5, 8, '#d1383e'); R(e, bx + 30, by - 54, 5, 1, '#f26a59'); R(e, bx + 30, by - 49, 5, 1, '#f7edd6'); R(e, bx + 30, by - 46, 5, 1, '#96203a'); }
+      // framed on the wall behind the front desk: Vale's check, and at the very end, the deed
+      if (opt.check) { const x = 64, y = 46; R(e, x, y, 22, 13, '#84520f'); R(e, x + 1, y + 1, 20, 11, '#dff5e6'); R(e, x + 3, y + 3, 10, 1, '#2c9150'); R(e, x + 3, y + 6, 14, 1, '#737189'); R(e, x + 12, y + 9, 7, 1, '#1c1432'); }
+      if (opt.deed) { const x = 199, y = 41; R(e, x, y, 22, 22, '#ffd13d'); R(e, x + 1, y + 1, 20, 20, '#84520f'); R(e, x + 2, y + 2, 18, 18, '#f7edd6'); for (let k = 0; k < 4; k++) R(e, x + 4, y + 5 + k * 3, 14 - (k % 2) * 4, 1, '#737189'); disc(e, x + 15, y + 16, 2, '#d1383e'); G(x + 11, y + 11, 16, '#ffd13d', 0.3); }
       R(c, bx - 2, by - 48, 38, 50, '#552a22'); R(c, bx, by - 46, 34, 46, '#1c3b34'); frame(c, bx - 2, by - 48, 38, 50, '#9a5631');
       textC(c, 'LEAGUE', bx + 17, by - 43, '#f7edd6', 3);
       for (let i = 0; i < 7; i++) { R(c, bx + 3, by - 35 + i * 5, 3, 3, i === 0 ? '#ffd13d' : '#8fb5a8'); R(c, bx + 8, by - 34 + i * 5, 14 - (i % 3) * 2, 1, '#cfe5dc'); R(c, bx + 26, by - 34 + i * 5, 5, 1, '#cfe5dc'); }
@@ -442,8 +451,11 @@ const World = (() => {
       R(c, cx - 1, 122, 32, 4, '#84520f'); R(c, cx + 2, 168, 26, 30, '#c2333a'); R(c, cx + 4, 172, 22, 2, '#ffd13d'); R(c, cx + 9, 180, 12, 10, '#120d1f'); R(c, cx, 198, 30, 4, '#120d1f');
       R(e, cx + 3, 128, 24, 38, '#243a78'); R(e, cx + 3, 128, 24, 4, '#3a59b0');
       for (const [px, py, col] of [[6, 158, '#ff7ab6'], [12, 160, '#6dd169'], [18, 157, '#ffd13d'], [22, 161, '#3ddfcd'], [9, 162, '#a257d6'], [16, 162, '#f26a59']]) { disc(e, cx + px, py, 3, col); R(e, cx + px - 1, py - 1, 1, 1, '#120d1f'); R(e, cx + px + 1, py - 1, 1, 1, '#120d1f'); }
+      // until Mac's quest gets it running: a hand-written note on the glass, and the claw hangs still
+      if (!opt.claw) { R(e, cx + 7, 139, 16, 10, '#f7edd6'); R(e, cx + 7, 139, 16, 1, '#d1383e'); R(e, cx + 9, 142, 12, 1, '#737189'); R(e, cx + 9, 144, 10, 1, '#737189'); R(e, cx + 9, 146, 7, 1, '#737189'); }
       anims.push((ctx, t) => {
-        const px = cx + 8 + Math.round((Math.sin(t / 1400) * 0.5 + 0.5) * 12), drop = Math.max(0, Math.sin(t / 700)) * 10;
+        const live = !!opt.claw;
+        const px = cx + 8 + (live ? Math.round((Math.sin(t / 1400) * 0.5 + 0.5) * 12) : 2), drop = live ? Math.max(0, Math.sin(t / 700)) * 10 : 0;
         R(ctx, px, 132, 1, 6 + drop, '#d7d5e4'); R(ctx, px - 2, 138 + drop, 5, 1, '#d7d5e4'); R(ctx, px - 2, 139 + drop, 1, 2, '#d7d5e4'); R(ctx, px + 2, 139 + drop, 1, 2, '#d7d5e4');
         ctx.fillStyle = 'rgba(255,255,255,0.18)'; for (let k = 0; k < 10; k++) ctx.fillRect(cx + 5 + k, 150 - k, 1, 1);
       });

@@ -209,6 +209,7 @@ const UI = (() => {
   // coming back from the bfcache (iOS swipe-back) must not leave the screen black
   window.addEventListener('pageshow', (e) => { if (e.persisted && fadeEl) { fadeEl.classList.remove('on'); open = 0; } });
 
-  return { h, toast, say, choice, win, confirm, busy, go, fadeIn, get windows() { return stack.length; }, get idleSince() { return idleSince; } };
+  const hideToast = () => { if (toastEl) toastEl.classList.add('hidden'); };
+  return { h, toast, hideToast, say, choice, win, confirm, busy, go, fadeIn, get windows() { return stack.length; }, get idleSince() { return idleSince; } };
 })();
 if (typeof window !== 'undefined') window.UI = UI;

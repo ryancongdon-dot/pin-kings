@@ -239,6 +239,78 @@ kGGGkkGGk...
 .kyyyyyyygk.
 .kggggggggk.
 .kkkkkkkkkk.`,
+    book: `.kkkkkkkkk..
+kRrrrrrrrrk.
+kRrrrrrrrrk.
+kRryyyyyrrk.
+kRrrrrrrrrk.
+kRryyyrrrrk.
+kRrrrrrrrrk.
+kRrrrrrrrrk.
+kRrrrrrrrrk.
+kRkkkkkkkkk.
+kcccccccccsk
+.kkkkkkkkkk.`,
+    paper: `.kkkkkkkkkk.
+kcccccccccck
+kckkkkkkkkck
+kcccccccccck
+kcddddcdddck
+kcccccccccck
+kcdddcaaaack
+kcccccaaaack
+kcdddcaaaack
+kcccccccccck
+kcddddddddck
+.kkkkkkkkkk.`,
+    target: `....kkkk....
+..kkrrrrkk..
+.krrwwwwrrk.
+.krwwrrwwrk.
+krwwrwwrwwrk
+krwrwrrwrwrk
+krwrwrrwrwrk
+krwwrwwrwwrk
+.krwwrrwwrk.
+.krrwwwwrrk.
+..kkrrrrkk..
+....kkkk....`,
+    drop: `.....kk.....
+....kttk....
+....kttk....
+...kttttk...
+...ktwttk...
+..ktwttttk..
+..ktwttttk..
+.kttwttttTk.
+.kttttttTTk.
+.ktttttTTTk.
+..kttTTTTk..
+...kkkkkk...`,
+    bill: `............
+............
+kkkkkkkkkkkk
+kGGGGGGGGGGk
+kGeGGyyGGeGk
+kGGGyGGyGGGk
+kGGGyGGyGGGk
+kGeGGyyGGeGk
+kGGGGGGGGGGk
+kkkkkkkkkkkk
+............
+............`,
+    claw: `.....kk.....
+.....kk.....
+....kaak....
+...kaaaak...
+..kakaakak..
+.kak.kk.kak.
+.kak....kak.
+.kak....kak.
+..kak..kak..
+...kk..kk...
+............
+............`,
     chat: `.kkkkkkkkkk.
 kcccccccccck
 kcccccccccck

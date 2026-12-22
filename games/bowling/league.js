@@ -24,6 +24,7 @@ const League = (() => {
     { id: 'pro14',  name: 'Pro Line 14',     weight: 14, hook: 1.10, price: 190, color: 0xff7d4d, desc: 'League standard: heavier hit, a touch more hook.' },
     { id: 'hammer', name: 'The Hammer 16',   weight: 16, hook: 0.95, price: 360, color: 0xb84dff, desc: 'Max weight, max carry — but tough to curve.' },
     { id: 'hook',   name: 'Hook Monster 15', weight: 15, hook: 1.50, price: 470, color: 0xffd23f, desc: 'Reactive shell: huge hook & heavy hit. Wild.' },
+    { id: 'faithful', name: 'Old Faithful', weight: 16, hook: 1.25, price: 0, color: 0xd9f2ea, gift: true, desc: "Sal's ball from the 1991 final. Heavy, and it still finds the pocket." },
   ];
   function ballById(id) { return BALLS.find((b) => b.id === id) || BALLS[0]; }
 
@@ -37,6 +38,41 @@ const League = (() => {
   ];
   const SHIFTS_PER_WEEK = 2;
   const FRIEND_AT = 3;           // shifts worked before Rosa / Mac share their trick
+  const NOTE_TOTAL = 1500;       // what Gus owes the bank
+  const TITLE_PURSE = 200;       // prize money for winning the league
+  const BOSS_CUT = 300;          // what Vale knocks off the note the first time you beat his pro
+
+  // Lane conditions change week to week: the same shot hooks more or less.
+  const OIL = {
+    house: { name: 'House shot', hook: 1, desc: 'The usual oil. Nothing tricky.' },
+    dry:   { name: 'Dry boards', hook: 1.28, desc: 'The oil is worn off. The ball hooks more.' },
+    slick: { name: 'Fresh oil',  hook: 0.74, desc: 'Just oiled. The ball hooks less.' },
+  };
+
+  // One thing is going on at the alley most weeks. It changes a shift or the match.
+  const EVENTS = {
+    birthday:  { kind: 'pizza',  who: 'rosa', icon: 'star',   name: 'Birthday party',      pay: 1.25, desc: 'One-topping orders, and they come fast.' },
+    datenight: { kind: 'pizza',  who: 'rosa', icon: 'heart',  name: 'Date night',          pay: 1.5,  desc: 'Fancier pies for patient customers.' },
+    inspector: { kind: 'pizza',  who: 'rosa', icon: 'bang',   name: 'Surprise inspection', pay: 1,    desc: 'The inspector orders one pie. Bake it perfectly for a bonus.' },
+    critic:    { kind: 'pizza',  who: 'june', icon: 'paper',  name: 'Critic at the counter', pay: 1,  desc: 'June is reviewing the pizza. Her pie has to be perfect.' },
+    blackout:  { kind: 'repair', who: 'mac',  icon: 'bolt',   name: 'Storm damage',        pay: 1.3,  desc: 'Blown fuses in every machine.' },
+    tourney:   { kind: 'repair', who: 'mac',  icon: 'trophy', name: 'Tournament prep',     pay: 1.5,  desc: 'A shorter shift and tougher machines, for better pay.' },
+    finals:    { kind: 'bowl',   who: 'gus',  icon: 'trophy', name: 'Finals night',        mult: 2,   desc: 'Last night of the season. The win bonus is doubled.' },
+    crowd:     { kind: 'bowl',   who: 'gus',  icon: 'star',   name: 'Packed house',        bonus: 20, desc: 'Standing room only. Win bonus +$20.' },
+    cosmic:    { kind: 'bowl',   who: 'gus',  icon: 'ball',   name: 'Cosmic night',        bonus: 25, desc: 'Lights down, mirror ball up. Win bonus +$25.' },
+  };
+
+  // Side bets: a rival's dare and a house goal ride on every league night.
+  const BETS = {
+    strike3:  { text: 'Strike in the first 3 frames', pay: 15, test: (d) => d.frames.slice(0, 3).some((r) => r[0] === 10) },
+    spares3:  { text: 'Pick up 3 spares',             pay: 20, test: (d) => d.spares >= 3 },
+    nogutter: { text: 'No gutter balls all night',    pay: 20, test: (d) => d.gutters === 0 },
+    double:   { text: 'Two strikes in a row',         pay: 25, test: (d) => d.streak >= 2 },
+    nine5:    { text: '9 or more pins in 5 frames',   pay: 20, test: (d) => d.nines >= 5 },
+    margin:   { text: 'Win by 20 pins or more',       pay: 20, test: (d, n) => d.total - n.oppScore >= 20 },
+    breakN:   { text: 'Break ', pay: 15, test: (d, n, g) => d.total >= g.n },
+  };
+  const RIVAL_BET = { 'Gutter Rats': 'strike3', 'Split Happens': 'spares3', 'Lane Wolves': 'nogutter', 'Alley Cats': 'double', 'Strike Force': 'nine5', 'Pin Pals': 'margin' };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -68,8 +104,17 @@ const League = (() => {
       jobs: { pizza: 0, repair: 0 },                 // shifts worked, all time
       titles: 0,
       wins: 0,
+      stats: {},                                     // lifetime counters (strikes, pies, ...)
+      note: 0,                                       // paid toward the bank note
+      quests: {},                                    // quest id -> steps completed
+      items: [],                                     // collectibles: 'plush:octo', 'clip:first', 'trophy:pin'
+      perks: {},                                     // earned unlocks: basil, special, claw, ...
+      h2h: {},                                       // team -> [wins, losses] against you, all time
+      boss: { wins: 0, open: false, last: '' },      // Vale's pro: challenge state
+      challenge: null,                               // a locked-in challenge match
     };
   }
+  const KEEP = ['money', 'best', 'owned', 'equipped', 'upgrades', 'jobs', 'titles', 'wins', 'stats', 'note', 'quests', 'items', 'perks', 'h2h', 'boss'];
   function migrate(s) {                              // older saves gain the new fields
     if (!s.owned) { s.owned = ['house']; s.equipped = 'house'; }
     if (!s.season) s.season = 1;
@@ -78,6 +123,14 @@ const League = (() => {
     if (!s.jobs) s.jobs = { pizza: 0, repair: 0 };
     if (s.titles == null) s.titles = 0;
     if (s.wins == null) s.wins = (s.results || []).filter((r) => r.win).length;
+    if (!s.stats) s.stats = {};
+    if (s.note == null) s.note = 0;
+    if (!s.quests) s.quests = {};
+    if (!s.items) s.items = [];
+    if (!s.perks) s.perks = {};
+    if (!s.h2h) s.h2h = {};
+    if (!s.boss) s.boss = { wins: 0, open: false, last: '' };
+    if (s.challenge === undefined) s.challenge = null;
     return s;
   }
 
@@ -93,7 +146,7 @@ const League = (() => {
   // a new season keeps everything you've built; only the table resets
   function startSeason() {
     const old = load(), s = fresh();
-    for (const k of ['money', 'best', 'owned', 'equipped', 'upgrades', 'jobs', 'titles', 'wins']) s[k] = old[k];
+    for (const k of KEEP) s[k] = old[k];
     s.season = (old.season || 1) + (old.done ? 1 : 0);
     save = s; persist(); return save;
   }
@@ -151,11 +204,12 @@ const League = (() => {
     return frames;
   }
   // pick the simulated game closest to the week's target, so difficulty ramps
-  function simOpponentGame(week) {
-    const target = oppTarget(week);
-    const skill = clamp((week - 1) / Math.max(1, WEEKS - 1) + Math.min(4, (load().season || 1) - 1) * 0.12, 0, 1.6);
+  function simOpponentGame(week, fixed) {
+    const target = fixed || oppTarget(week);
+    const skill = fixed ? clamp((fixed - 110) / 90, 0.2, 1.9)
+      : clamp((week - 1) / Math.max(1, WEEKS - 1) + Math.min(4, (load().season || 1) - 1) * 0.12, 0, 1.6);
     let best = null, bestD = 1e9;
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < (fixed ? 60 : 18); i++) {
       const frames = simFrames(skill);
       const cum = scoreGame(frames);
       const d = Math.abs(cum[9] - target);
@@ -172,6 +226,7 @@ const League = (() => {
     if (!s.activeNight) {
       const sim = simOpponentGame(s.week);
       s.activeNight = { week: s.week, opp: currentOpp(), oppScore: sim.cum[9], oppFrames: sim.frames, oppCum: sim.cum };
+      dress(s.activeNight);
       persist();
     } else if (!s.activeNight.oppCum) {
       // migrate an older locked night (fixed score, no frames)
@@ -179,17 +234,80 @@ const League = (() => {
       s.activeNight.oppFrames = sim.frames; s.activeNight.oppCum = sim.cum; s.activeNight.oppScore = sim.cum[9];
       persist();
     }
+    if (!s.activeNight.goals) { dress(s.activeNight); persist(); }
     return s.activeNight;
   }
+  // lane condition and side bets for a locked night
+  function oilFor(season, week) {
+    if (season === 1 && week === 1) return 'house';
+    const r = rngOf(season * 97 + week * 13 + 5)();
+    return r < 0.4 ? 'house' : r < 0.7 ? 'dry' : 'slick';
+  }
+  function rngOf(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function dress(n) {
+    const s = load();
+    n.oil = oilFor(s.season, n.week);
+    const house = clamp(Math.round((n.oppScore + 12) / 10) * 10, 120, 240);
+    n.goals = [{ id: RIVAL_BET[n.opp] || 'strike3', from: 'rival' }, { id: 'breakN', from: 'gus', n: house }];
+    return n;
+  }
+  function betInfo(g) { const b = BETS[g.id]; return { text: b.text + (g.n || ''), pay: b.pay, from: g.from }; }
+  // has a side bet already been won mid-game? (only the ones that cannot be lost again)
+  function betWon(g, frames, total, n) {
+    if (g.id === 'nogutter' || g.id === 'margin') return false;
+    return !!BETS[g.id].test(analyze(frames, 0, total), n, g);
+  }
+
+  // what a game looked like, from its frames (arrays of pins per roll)
+  function analyze(frames, gutters, total) {
+    let strikes = 0, spares = 0, nines = 0;
+    const seq = [];                                   // every ball thrown at a full rack: strike or not
+    frames.forEach((r, i) => {
+      if (!r || !r.length) return;
+      const two = r[0] + (r[1] || 0);
+      if (r[0] === 10 || two >= 9) nines++;
+      if (i < 9) {
+        if (r[0] === 10) { strikes++; seq.push(1); } else { seq.push(0); if (two === 10) spares++; }
+        return;
+      }
+      if (r[0] === 10) {
+        strikes++; seq.push(1);
+        if (r[1] === 10) { strikes++; seq.push(1); if (r[2] != null) { if (r[2] === 10) { strikes++; seq.push(1); } else seq.push(0); } }
+        else if (r[1] != null) { seq.push(0); if (r[2] != null && r[1] + r[2] === 10) spares++; }
+      } else {
+        seq.push(0);
+        if (two === 10) { spares++; if (r[2] != null) { if (r[2] === 10) { strikes++; seq.push(1); } else seq.push(0); } }
+      }
+    });
+    let streak = 0, run = 0;
+    for (const v of seq) { run = v ? run + 1 : 0; streak = Math.max(streak, run); }
+    return { frames, strikes, spares, nines, streak, gutters: gutters || 0, total: total || 0 };
+  }
+  function logGame(d, league) {
+    const st = load().stats;
+    st.games = (st.games || 0) + 1;
+    st.strikes = (st.strikes || 0) + d.strikes; st.spares = (st.spares || 0) + d.spares; st.gutters = (st.gutters || 0) + d.gutters;
+    st.high = Math.max(st.high || 0, d.total);
+    st.maxStreak = Math.max(st.maxStreak || 0, d.streak);
+    if (league) {                                     // quests only count games that mattered
+      if (d.streak >= 3) st.turkeys = (st.turkeys || 0) + 1;
+      st.maxStrikes = Math.max(st.maxStrikes || 0, d.strikes);
+    }
+  }
+  // a practice game still goes in the record book
+  function recordPractice(score, detail) { logGame(analyze((detail && detail.frames) || [], detail && detail.gutters, score), false); persist(); }
+
   function hasActiveNight() { return !!load().activeNight; }
   function activeNight() { return load().activeNight; }
 
   // call when a league-night game ends; records the result and advances the season
-  function recordNight(playerScore) {
+  function recordNight(playerScore, detail) {
     const s = load();
     const n = s.activeNight;
     if (!n) return null;
     const win = playerScore >= n.oppScore;          // ties go to the player
+    const d = analyze((detail && detail.frames) || [], detail && detail.gutters, playerScore);
+    logGame(d, true);
     const ps = find(s.player), os = find(n.opp);
     ps.pf += playerScore; if (win) ps.w++; else ps.l++;
     os.pf += n.oppScore; if (win) os.l++; else os.w++;
@@ -200,16 +318,28 @@ const League = (() => {
       t.pf += ri(120, 185);
     }
     s.results.push({ week: n.week, you: playerScore, opp: n.opp, oppScore: n.oppScore, win });
-    const pay = win ? winPay() : 35;     // bowling is the main income
-    s.money += pay;
-    if (win) s.wins++;
+    const ev = EVENTS[eventFor(s.season, n.week)];
+    let pay = win ? winPay() : 35;       // bowling is the main income
+    let evPay = 0;
+    if (win && ev && ev.kind === 'bowl') { evPay = ev.mult ? Math.round(pay * (ev.mult - 1)) : (ev.bonus || 0); }
+    // side bets pay whether or not you win the night
+    const bets = (detail ? (n.goals || []) : []).map((g) => {
+      const b = BETS[g.id], won = !!b.test(d, n, g);
+      return { text: b.text + (g.n || ''), pay: b.pay, from: g.from, won };
+    });
+    const betPay = bets.reduce((a, b) => a + (b.won ? b.pay : 0), 0);
+    const h = s.h2h[n.opp] || (s.h2h[n.opp] = [0, 0]);
+    if (win) { s.wins++; h[1]++; } else h[0]++;
     s.best = Math.max(s.best || 0, playerScore);
     s.activeNight = null;
     s.week++;
     s.shifts = SHIFTS_PER_WEEK;          // a new week, two fresh shifts
-    if (s.week > WEEKS) { s.done = true; if (rank() === 1) s.titles++; }
+    let purse = 0;
+    if (s.week > WEEKS) { s.done = true; if (rank() === 1) { s.titles++; purse = TITLE_PURSE; } }
+    earn(pay + evPay + betPay + purse);
     persist();
-    return { win, you: playerScore, oppScore: n.oppScore, opp: n.opp, done: s.done, rank: rank(), money: s.money, pay };
+    return { win, you: playerScore, oppScore: n.oppScore, opp: n.opp, done: s.done, rank: rank(), money: s.money,
+      pay, evPay, evName: ev && ev.kind === 'bowl' ? ev.name : '', bets, betPay, purse, detail: d };
   }
 
   // ---- the week: shifts, renovations, perks ----
@@ -221,11 +351,11 @@ const League = (() => {
     s.money -= u.price; s.upgrades[id] = true; persist();
     return { ok: true };
   }
-  function buzz() { return Object.keys(load().upgrades).length; }
-  function winPay() { return 80 + (hasUpgrade('wax') ? 20 : 0) + (hasUpgrade('disco') ? 30 : 0); }
+  function buzz() { return Object.keys(load().upgrades).length + (perk('fame') ? 1 : 0); }
+  function winPay() { return 80 + (hasUpgrade('wax') ? 20 : 0) + (hasUpgrade('disco') ? 30 : 0) + (perk('towel') ? 10 : 0); }
   function friend(kind) { return (load().jobs[kind] || 0) >= FRIEND_AT; }
-  function pizzaMult() { return 1 + (hasUpgrade('jukebox') ? 0.4 : 0) + (friend('pizza') ? 0.3 : 0); }
-  function repairMult() { return 1 + (hasUpgrade('cabinets') ? 0.25 : 0) + (friend('repair') ? 0.3 : 0); }
+  function pizzaMult() { return 1 + (hasUpgrade('jukebox') ? 0.4 : 0) + (friend('pizza') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
+  function repairMult() { return 1 + (hasUpgrade('cabinets') ? 0.25 : 0) + (friend('repair') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
   // call when a side job ends; returns false when you were off the clock
   function useShift(kind) {
     const s = load();
@@ -235,10 +365,80 @@ const League = (() => {
   }
   function skipShift() { const s = load(); if (s.shifts > 0) { s.shifts--; persist(); } }
 
-  function addMoney(n) { load().money += n; persist(); }
+  function earn(n) { const s = load(); s.money += n; if (n > 0) s.stats.earned = (s.stats.earned || 0) + n; }
+  function addMoney(n) { earn(n); persist(); }
+  function spend(n) { const s = load(); if (s.money < n) return false; s.money -= n; persist(); return true; }
+
+  // ---- lifetime counters, unlocks, collectibles ----
+  function bump(key, n) { const st = load().stats; st[key] = (st[key] || 0) + (n == null ? 1 : n); persist(); }
+  function maxStat(key, v) { const st = load().stats; if (v > (st[key] || 0)) { st[key] = v; persist(); } }
+  function perk(id) { return !!load().perks[id]; }
+  function setPerk(id) { load().perks[id] = true; persist(); }
+  function hasItem(id) { return load().items.indexOf(id) >= 0; }
+  function addItem(id) { const s = load(); if (s.items.indexOf(id) >= 0) return false; s.items.push(id); persist(); return true; }
+  function itemsOf(kind) { return load().items.filter((i) => i.indexOf(kind + ':') === 0).map((i) => i.slice(kind.length + 1)); }
+  function questStep(id) { const q = load().quests[id]; return q == null ? -1 : q; }
+  function setQuest(id, step) { load().quests[id] = step; persist(); }
+  function giveBall(id) { const s = load(); if (s.owned.indexOf(id) < 0) { s.owned.push(id); persist(); } }
+  // toppings on Rosa's menu: the short list, plus the recipe cards you have earned back
+  function toppings() { const t = ['pep', 'mush', 'olive', 'onion']; if (perk('basil')) t.push('basil'); if (perk('pine')) t.push('pine'); return t; }
+
+  // ---- the bank note ----
+  function payNote(n) {
+    const s = load(), amt = Math.max(0, Math.min(n, s.money, NOTE_TOTAL - s.note));
+    if (!amt) return 0;
+    s.money -= amt; s.note += amt; persist();
+    return amt;
+  }
+
+  // ---- this week's event ----
+  function eventFor(season, week) {
+    if (week > WEEKS) return null;
+    if (season === 1) return [null, 'birthday', 'blackout', 'inspector', 'tourney', 'finals'][week - 1];
+    if (week === 1) return null;
+    if (week === WEEKS) return 'finals';
+    const pool = ['datenight', 'blackout', 'critic', 'tourney', 'birthday', hasUpgrade('disco') ? 'cosmic' : 'crowd', 'inspector'];
+    const r = rngOf(season * 131 + 7);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    return pool[week - 2];
+  }
+  function currentEvent() { const s = load(); if (s.done) return null; const id = eventFor(s.season, s.week); return id ? Object.assign({ id }, EVENTS[id]) : null; }
+
+  // ---- the challenge match against Vale's hired pro ----
+  const weekKey = () => { const s = load(); return s.season + '-' + s.week; };
+  function bossTarget() { return Math.min(245, 178 + load().boss.wins * 12); }
+  function bossReady() { const s = load(); return s.boss.open && s.boss.last !== weekKey(); }
+  function openBoss() { load().boss.open = true; persist(); }
+  function beginChallenge() {
+    const s = load();
+    if (!s.challenge) {
+      const sim = simOpponentGame(6, bossTarget());
+      s.challenge = { boss: true, week: s.week, opp: 'Dutch Marlowe', oppScore: sim.cum[9], oppFrames: sim.frames, oppCum: sim.cum, oil: 'slick', goals: [] };
+      persist();
+    }
+    return s.challenge;
+  }
+  function recordChallenge(playerScore, detail) {
+    const s = load(), n = s.challenge;
+    if (!n) return null;
+    const d = analyze((detail && detail.frames) || [], detail && detail.gutters, playerScore);
+    logGame(d, false);
+    const win = playerScore >= n.oppScore, first = win && s.boss.wins === 0;
+    let cut = 0, pay = 0;
+    if (win) {
+      s.boss.wins++;
+      if (first) { cut = Math.min(BOSS_CUT, NOTE_TOTAL - s.note); s.note += cut; pay = BOSS_CUT - cut; }
+      else pay = 150;
+      if (pay) earn(pay);
+    }
+    s.boss.last = weekKey();
+    s.challenge = null;
+    persist();
+    return { boss: true, win, you: playerScore, oppScore: n.oppScore, opp: n.opp, cut, pay, money: s.money, first, detail: d };
+  }
 
   // ---- Pro Shop ----
-  function ballCatalog() { return BALLS.slice(); }
+  function ballCatalog() { return BALLS.filter((b) => !b.gift || isOwned(b.id)); }
   // Sal knocks 10% off once you've bought two balls from her
   function loyal() { return load().owned.length >= 3; }
   function ballPrice(b) { return loyal() ? Math.round(b.price * 0.9 / 5) * 5 : b.price; }
@@ -256,9 +456,22 @@ const League = (() => {
   function equipBall(id) { const s = load(); if (isOwned(id)) { s.equipped = id; persist(); return true; } return false; }
 
   return {
-    load, startSeason, resetAll, standings, rank, currentOpp, beginNight, hasActiveNight, activeNight, recordNight, addMoney,
+    load, startSeason, resetAll, standings, rank, currentOpp, beginNight, hasActiveNight, activeNight, recordNight, addMoney, betWon,
     ballCatalog, owned, isOwned, equippedId, equippedBall, buyBall, equipBall, ballPrice, loyal,
     upgradeCatalog: () => UPGRADES.slice(), hasUpgrade, buyUpgrade, buzz, winPay, friend, pizzaMult, repairMult, useShift, skipShift,
+    spend, bump, maxStat, perk, setPerk, hasItem, addItem, itemsOf, questStep, setQuest, giveBall, toppings, recordPractice,
+    payNote, eventFor, betInfo, bossTarget, bossReady, openBoss, beginChallenge, recordChallenge, OIL, EVENTS,
+    get event() { return currentEvent(); },
+    get stats() { return Object.assign({}, load().stats); },
+    get notePaid() { return load().note; },
+    get noteTotal() { return NOTE_TOTAL; },
+    get noteLeft() { return NOTE_TOTAL - load().note; },
+    get boss() { return Object.assign({}, load().boss); },
+    get challenge() { return load().challenge; },
+    get h2h() { return JSON.parse(JSON.stringify(load().h2h)); },
+    get absWeek() { const s = load(); return (s.season - 1) * WEEKS + Math.min(s.week, WEEKS + 1); },
+    get bossCut() { return BOSS_CUT; },
+    get titlePurse() { return TITLE_PURSE; },
     get upgrades() { return Object.assign({}, load().upgrades); },
     get shifts() { return load().done ? 0 : load().shifts; },
     get shiftsPerWeek() { return SHIFTS_PER_WEEK; },

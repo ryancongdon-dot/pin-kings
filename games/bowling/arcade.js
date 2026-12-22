@@ -9,7 +9,9 @@
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-  const SHIFT_MS = 80000;
+  // some weeks the bench is different: storm damage, or a tournament to get ready for
+  const EV = (L && L.event && L.event.kind === 'repair') ? L.event : null;
+  const SHIFT_MS = EV && EV.id === 'tourney' ? 65000 : 80000;
   const WIRE = [P.red3, P.blue3, P.green3, P.gold3, P.plum3, P.teal3];
   const WIRE_HI = [P.red5, P.blue4, P.green4, P.gold4, P.plum4, P.teal4];
   const CABS = [
@@ -45,8 +47,10 @@
   function newCab() {
     let k; do { k = Math.floor(Math.random() * CABS.length); } while (k === S.last);
     S.last = k;
-    const count = S.fixed < 2 ? 1 : S.fixed < 6 ? 2 : 3;
-    const types = shuffle(['wires', 'fuses', 'tune']).slice(0, count);
+    let count = S.fixed < 2 ? 1 : S.fixed < 6 ? 2 : 3;
+    if (EV && EV.id === 'tourney') count = S.fixed < 4 ? 2 : 3;          // tournament machines: never an easy one
+    let types = shuffle(['wires', 'fuses', 'tune']).slice(0, count);
+    if (EV && EV.id === 'blackout' && !types.includes('fuses')) types[0] = 'fuses';   // the storm got every fuse box
     S.cab = { spec: CABS[k], types, tasks: null, ti: 0, clean: true, phase: 'in', t: 0, work: 0, flash: 0 };
     S.drag = S.sel = null;
   }
@@ -389,11 +393,14 @@
   function end() {
     if (S.over) return;
     S.over = true;
-    const mult = L ? L.repairMult() : 1, pay = Math.round(S.earned * mult);
+    const mult = L ? L.repairMult() : 1;
+    let pay = Math.round(S.earned * mult);
     const rows = [['Fixed ' + S.fixed + ' machines', 'Repair pay $' + S.earned]];
     if (mult > 1) rows.push(['Busy-arcade bonus', '+$' + (pay - S.earned)]);
+    if (EV && EV.pay > 1) { const extra = Math.round(pay * (EV.pay - 1)); rows.push([EV.name, '+$' + extra]); pay += extra; }
     const great = S.fixed >= 7, ok = S.fixed >= 4;
-    M.finish({ kind: 'repair', from: 'mac', who: 'mac', whoName: 'Mac', title: 'Shift over', pay, good: 55, rows,
+    const record = (paid) => { L.bump('cabs', S.fixed); L.maxStat('bestCabs', S.fixed); L.maxStat('bestRepair', paid); };
+    M.finish({ kind: 'repair', from: 'mac', who: 'mac', whoName: 'Mac', title: 'Shift over', pay, good: 55, rows, record,
       mood: great ? 'happy' : ok ? 'smile' : 'neutral',
       quote: great ? 'You sure you have never done this before?' : ok ? 'Solid work. The floor is humming again.' : 'Stubborn machines tonight. It happens.' });
   }
@@ -402,12 +409,15 @@
     refs = M.hud([{ id: 'money', icon: 'coin', text: '$0' }, { id: 'fixed', icon: 'wrench' }, { id: 'combo', icon: 'flame', text: 'x0' }, { id: 'clock', icon: 'clock', text: M.clock(SHIFT_MS), cls: 'clock' }],
       () => UI.confirm('Clock out early?', 'You keep what you have earned so far. The shift still counts.', 'Clock out', 'Keep working', end));
     M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, move, up, key, bars: ['#1a1530', '#1a1528'] });
-    M.brief({ title: 'Repair bench', icon: 'wrench', who: 'mac', from: 'mac',
-      quote: 'Three kinds of broken in this arcade. You will meet all of them tonight.',
+    M.brief({ title: EV ? EV.name : 'Repair bench', icon: 'wrench', who: 'mac', from: 'mac',
+      notes: EV ? [[EV.icon, EV.name, EV.desc + ' Pay x' + EV.pay + '.']] : [],
+      quote: EV && EV.id === 'blackout' ? 'Lightning hit the pole out back. Every fuse box in here is cooked.'
+        : EV && EV.id === 'tourney' ? 'Regional high-score qualifier this weekend. These have to be PERFECT, and we are short on time.'
+        : 'Three kinds of broken in this arcade. You will meet all of them tonight.',
       steps: [['bolt', '<b>Wires:</b> drag each plug to its matching colour.'], ['bang', '<b>Fuses:</b> watch the test pulse. Tap the ones that stay dark.'],
         ['gear', '<b>Signal:</b> step the two dials until the waves match.'], ['coin', 'Clean, fast repairs build a streak. Sparks cost 2 seconds.']],
       onStart: () => { newCab(); macSay('First one is rolling in.', 'smile'); } });
-    window.__ar = { S, G, task, down, up, move, end, wy, wxL, wxR, fusePos, turn };
+    window.__ar = { S, G, task, down, up, move, end, wy, wxL, wxR, fusePos, turn, EV, SHIFT_MS };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

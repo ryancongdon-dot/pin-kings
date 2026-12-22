@@ -28,6 +28,11 @@ const Chars = (() => {
     mimi:   { name: 'Mimi', skin: 'fair', hair: ['twintails', '#ffd13d'], hat: ['ears', '#1c1432'], top: ['bowling', '#ffd13d', '#1c1432'], pants: '#272636', shoes: ['#f7edd6', '#ffd13d'], tint: '#ffd13d' },
     kap:    { name: 'Sgt. Kap', skin: 'brown', hair: ['buzz', '#1c1432'], stache: true, brow: 'heavy', build: 'stocky', top: ['bowling', '#4f6b3a', '#c8ae86'], pants: '#3d4a2c', shoes: ['#34191a', '#1c1432'], tint: '#9fd16d' },
     benny:  { name: 'Benny', skin: 'deep', hair: ['curly', '#2e1a24'], glasses: 'round', build: 'stocky', top: ['bowling', '#2c9150', '#fff2a6'], pants: '#2c3566', shoes: ['#f7edd6', '#2c9150'], tint: '#6dd169' },
+    // the story's outsiders
+    vale:   { name: 'Mr. Vale', skin: 'fair', hair: ['short', '#c9b06a'], brow: 'heavy', top: ['suit', '#2b3350', '#d1383e'], pants: '#232a44', shoes: ['#16101f', '#16101f'], tint: '#8fa0d8' },
+    june:   { name: 'June', skin: 'deep', hair: ['afro', '#2e1a24'], earring: '#ffd13d', top: ['vest', '#fff2a6', '#e0701f'], pants: '#3a3350', shoes: ['#f7edd6', '#e0701f'], tint: '#f49a44' },
+    dutch:  { name: 'Dutch', skin: 'tan', hair: ['long', '#c9c5d6'], glasses: 'shades', stubble: true, top: ['bowling', '#1a1a26', '#c9c5d6'], pants: '#272636', shoes: ['#c9c5d6', '#1a1a26'], tint: '#b6a9e0' },
+    inspector: { name: 'Inspector', skin: 'fair', hair: ['balding', '#5a3320'], glasses: 'round', glassCol: '#a7a5bb', stache: true, top: ['suit', '#6b5a44', '#2c9150'], pants: '#45382c', shoes: ['#34191a', '#1c1432'], tint: '#c8ae86' },
   };
 
   // ---------- drawing ----------
@@ -48,7 +53,7 @@ const Chars = (() => {
     const hairCol = spec.hair[1];
     const H = [dark(hairCol, 0.38), hairCol, lite(hairCol, 0.34)];
     const sleeveless = topType === 'tank';
-    const longSleeve = topType === 'vest' || topType === 'overalls';
+    const longSleeve = topType === 'vest' || topType === 'overalls' || topType === 'suit';
 
     // --- geometry ---
     const hx = 9, hy = 10 + bob;                       // head 14x12
@@ -197,6 +202,7 @@ const Chars = (() => {
       if (type === 'bowling') { g.rect(tx + 2, ty + 3, tw - 4, 1, A[1]); g.rect(tx + 2, ty + 5, tw - 4, 2, A[0]); }
       if (type === 'apron') { g.rect(tx + 1, ty + 4, tw - 2, 1, A[1]); g.rect(cx - 1, ty + 4, 2, 3, A[1]); }
       if (type === 'overalls') { g.rect(tx + 2, ty, 1, 4, A[1]); g.rect(tx + tw - 3, ty, 1, 4, A[1]); g.rect(tx + 1, ty + 4, tw - 2, th - 4, A[1]); }
+      if (type === 'suit') { g.rect(cx, ty + 5, 1, th - 5, T[0]); g.rect(tx + 1, ty, tw - 2, 1, '#f7edd6'); }
       return;
     }
     if (type === 'bowling' || type === 'tee' || type === 'tank') {
@@ -238,6 +244,19 @@ const Chars = (() => {
       g.set(ax, ty + 3, '#ffd13d'); if (!side) g.set(ax + aw - 1, ty + 3, '#ffd13d');   // brass buttons
       g.rect(ax + 1, ty + 5, aw - 2, 1, A[0]);
       g.rect(tx + tw - 1, ty + 7, 1, th - 7, A[0]);
+    } else if (type === 'suit') {
+      if (!side) {
+        g.rect(cx - 2, ty, 4, 1, sk[0]);
+        g.rect(cx - 2, ty + 1, 4, 2, '#f7edd6'); g.rect(cx - 1, ty + 3, 2, 2, '#f7edd6');      // shirt in the V
+        g.rect(cx - 1, ty + 1, 2, 5, A[1]); g.set(cx - 1, ty + 1, A[2]); g.set(cx, ty + 5, A[0]);   // tie
+        g.set(cx - 3, ty + 1, T[0]); g.set(cx - 2, ty + 3, T[0]); g.set(cx + 2, ty + 1, T[0]); g.set(cx + 1, ty + 3, T[0]);   // lapels
+        g.set(cx, ty + 7, T[0]); g.set(cx, ty + 9, T[0]);                                       // buttons
+        g.rect(tx + 1, ty + 4, 2, 1, A[2]);                                                     // pocket square
+      } else {
+        g.rect(tx + tw - 4, ty, 3, 1, sk[0]);
+        g.rect(tx + tw - 3, ty + 1, 2, 3, '#f7edd6'); g.rect(tx + tw - 2, ty + 2, 1, 4, A[1]);
+      }
+      g.rect(tx, ty + th - 1, tw, 1, T[0]);
     } else if (type === 'vest') {
       if (!side) g.rect(cx - 1, ty, 2, 1, sk[0]);
       g.rect(tx, ty + 1, side ? 3 : 3, th - 1, A[1]); g.rect(tx + tw - 3, ty + 1, 3, th - 1, A[1]);

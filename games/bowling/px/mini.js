@@ -133,7 +133,9 @@ const Mini = (() => {
         face.getContext('2d').drawImage(Chars.portrait(o.who, 'smile'), 0, 0);
         top.appendChild(face); top.appendChild(UI.h('div', 'mini-quote', o.quote));
         el.appendChild(top);
-        const list = UI.h('div', 'px-list'); list.innerHTML = rows; el.appendChild(list);
+        // tonight is special: say so before the how-to
+        const ev = (o.notes || []).map((n) => `<div class="px-row on mini-event">${Icons.html(n[0], 1)}<div class="grow"><div class="name">${n[1]}</div><div class="desc">${n[2]}</div></div></div>`).join('');
+        const list = UI.h('div', 'px-list'); list.innerHTML = ev + rows; el.appendChild(list);
       },
       buttons: [{ label: 'Start shift', cls: 'big', onClick: () => { st.running = true; if (o.onStart) o.onStart(); } },
         { label: 'Not now', cls: 'ghost', onClick: () => leave(o.from) }] });
@@ -148,6 +150,7 @@ const Mini = (() => {
     const onClock = L ? L.useShift(o.kind) : false;
     const pay = onClock ? o.pay : 0;
     if (L && pay) L.addMoney(pay);
+    if (L && onClock && o.record) o.record(pay);       // record book and quests only count real shifts
     const n = L ? (L.jobs[o.kind] || 0) : 0, need = L ? L.friendAt : 3;
     sfx(pay >= o.good ? 'fanfare' : 'good');
     UI.win({ title: o.title, icon: 'coin', size: 'narrow', closable: false,

@@ -37,8 +37,10 @@ reach `GRASP`, heap size `PILE_TARGET`, and the `BLOOM` settings) live in
 A league-bowling story game in original pixel art. Every sprite, icon, room and
 screen is drawn by code in this repository; nothing is downloaded.
 
-You are the new hire at **Strike Valley Lanes**. Each week you get two free shifts
-and then league night:
+You are the new hire at **Strike Valley Lanes**. A developer wants to turn the alley
+into a parking structure, and the owner has a $1,500 bank note to pay off. The story
+runs in six chapters, from your first league night to the deed on the wall. Each
+week you get two free shifts and then league night:
 
 - **The alley** (`index.html`) is a place you walk around: front desk, eight lanes,
   Rosa's pizza counter, Mac's arcade and Sal's pro shop. Talk to people, check the
@@ -49,10 +51,20 @@ and then league night:
   Rewire the harness, find the blown fuses with the test pulse, tune the signal.
 - **League night** (`lanes.html`): 3D ten-pin bowling with real physics. Set aim,
   power, curve and spin, read the preview line, and beat this week's rival team.
-- **Money** goes to bowling balls (weight and hook change the physics) and to five
-  renovations that visibly change the alley and pay you back.
+- **Lane conditions** change week to week (dry boards hook more, fresh oil hooks
+  less), every league night carries two **side bets**, and Vale's hired professional
+  can be challenged once a week for money off the note.
+- **Quests.** Gus, Rosa, Mac, Sal and June the reporter each have a story of their
+  own. They unlock new pizza toppings and the Daily Special, a working claw machine
+  with eight prizes to collect, a gift ball, trophies for the shelf and perks.
+- **Weekly events** change the shifts: a birthday party, date night, a surprise
+  health inspection, storm damage, tournament prep, finals night.
+- **The journal** (the book button, or `J`) tracks the story, quests, everyone you
+  have met, your collection, newspaper clippings and a record book.
+- **Money** goes to bowling balls (weight and hook change the physics), to five
+  renovations that visibly change the alley and pay you back, and to the bank note.
 - **Seasons** are six weeks. Cash, balls and renovations carry over, and the league
-  gets tougher each season.
+  gets tougher each season. The game keeps going after the story ends.
 
 Play it at the GitHub Pages link for this repository, under `/games/bowling/`.
 It works on desktop (keyboard and mouse) and on phones (touch; landscape is best),
@@ -62,9 +74,9 @@ and can be added to a phone's home screen.
 `px/px.js` (palette, sprite buffers, bitmap fonts, canvas scaling), `px/chars.js`
 (the cast), `px/world.js` (the alley), `px/icons.js`, `px/ui.js` + `px/ui.css`
 (dialogue, menus, windows), `px/mini.js` (minigame frame), `league.js` (save, season,
-economy), `story.js` (dialogue), `audio.js` (synthesised sound and music),
-`main.js` (the alley), `game.js` + `scene3d.js` (bowling, three.js + cannon.js),
-`pizza.js`, `arcade.js`. The save lives in the browser's localStorage.
+economy, quests, events), `story.js` (chapters, quests, dialogue), `journal.js`,
+`claw.js`, `audio.js` (synthesised sound and music), `main.js` (the alley),
+`game.js` + `scene3d.js` (bowling, three.js + cannon.js), `pizza.js`, `arcade.js`. The save lives in the browser's localStorage.
 
 **iPhone app.** [`pinkings-ios/`](pinkings-ios/README.md) wraps the game with
 Capacitor and builds it on GitHub's Macs. That README lists the App Store steps.
