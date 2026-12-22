@@ -401,7 +401,7 @@
   function boot() {
     refs = M.hud([{ id: 'money', icon: 'coin', text: '$0' }, { id: 'fixed', icon: 'wrench' }, { id: 'combo', icon: 'flame', text: 'x0' }, { id: 'clock', icon: 'clock', text: M.clock(SHIFT_MS), cls: 'clock' }],
       () => UI.confirm('Clock out early?', 'You keep what you have earned so far. The shift still counts.', 'Clock out', 'Keep working', end));
-    M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, move, up, key });
+    M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, move, up, key, bars: ['#1a1530', '#1a1528'] });
     M.brief({ title: 'Repair bench', icon: 'wrench', who: 'mac', from: 'mac',
       quote: 'Three kinds of broken in this arcade. You will meet all of them tonight.',
       steps: [['bolt', '<b>Wires:</b> drag each plug to its matching colour.'], ['bang', '<b>Fuses:</b> watch the test pulse. Tap the ones that stay dark.'],

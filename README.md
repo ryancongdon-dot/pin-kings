@@ -33,98 +33,41 @@ unlock thresholds in `THEMES`. Scene/physics/render knobs (cabinet size, grab
 reach `GRASP`, heap size `PILE_TARGET`, and the `BLOOM` settings) live in
 [`scene3d.js`](games/claw-machine/scene3d.js).
 
-### 🎳 Pin Kings — `games/bowling/`
-A **real 3D** league-bowling game (WebGL + cannon.js physics) wrapped in a cozy
-**alley hub** (*Dave the Diver*-style framing). `index.html` is the **hub**: a home
-screen for *Strike Valley Lanes* with a living **league standings board**, a season
-schedule (play 6 rival teams once each — beat their score to win the night), money you
-earn, and clickable spots (the Lanes, the Arcade → Claw Craze, a **Pro Shop**, and the
-**Pizza Counter** side job). Bowling a league night launches the game (`lanes.html`); the
-result records back into the season and advances the week. Top of the table at season's
-end = **league champions**. (Open `lanes.html` directly for a no-stakes practice game.)
+### Pin Kings — `games/bowling/`
+A league-bowling story game in original pixel art. Every sprite, icon, room and
+screen is drawn by code in this repository; nothing is downloaded.
 
-The **Pro Shop** (`proshop.html`) sells bowling balls you buy with your winnings and
-equip for matches. A ball's **weight (6–16 lb)** sets the physics ball mass — heavier =
-more **pin carry** (momentum through the rack); lighter deflects more. Its **hook** stat
-scales how far the curve arcs. On the approach the ball is held to the lane (it can't
-bounce on release) and switches to a real mass-driven body just before the pins.
+You are the new hire at **Strike Valley Lanes**. Each week you get two free shifts
+and then league night:
 
-The **Pizza Counter** (`pizza.html`) is a *Dave-the-Diver*-style dinner-rush side job:
-customers walk in and sit at the counter, each with an order bubble and a patience bar.
-Tap a customer to take their order, build their pizza from the topping palette (toppings
-fill the whole pie), bake into the golden zone with a timing meter, and serve before they
-walk out — juggling the rush as more arrive. Perfect, speedy pies build a combo for bigger
-tips; you keep a small **cut (25%)** of the night's sales as pocket money. Winning **league
-nights** ($80/win) is the real bankroll — pizza is a way to mix it up between matches.
+- **The alley** (`index.html`) is a place you walk around: front desk, eight lanes,
+  Rosa's pizza counter, Mac's arcade and Sal's pro shop. Talk to people, check the
+  league board, and watch the light through the doors change from afternoon to night.
+- **Rosa's dinner rush** (`pizza.html`): take orders, top the pie, juggle two oven
+  decks and pull each pizza while it is golden. You keep a cut of the sales and the tips.
+- **Mac's repair bench** (`arcade.html`): cabinets roll in with one to three faults.
+  Rewire the harness, find the blown fuses with the test pulse, tune the signal.
+- **League night** (`lanes.html`): 3D ten-pin bowling with real physics. Set aim,
+  power, curve and spin, read the preview line, and beat this week's rival team.
+- **Money** goes to bowling balls (weight and hook change the physics) and to five
+  renovations that visibly change the alley and pay you back.
+- **Seasons** are six weeks. Cash, balls and renovations carry over, and the league
+  gets tougher each season.
 
-The **Repair Bay** (`arcade.html`) is the second side job: broken cabinets come in and you
-**rewire** each one by connecting every wire to its matching colour on the other side
-(mismatches spark and cost you time), then it powers back on. Fix as many as you can in a
-75-second shift; clean, fast fixes build a combo. Like pizza, it's modest side income.
+Play it at the GitHub Pages link for this repository, under `/games/bowling/`.
+It works on desktop (keyboard and mouse) and on phones (touch; landscape is best),
+and can be added to a phone's home screen.
 
-**Story & characters** (`story.js`) give the season its *soul*: a first-visit **intro**
-(Gus, the owner about to lose the alley; Rosa at the pizza counter), **six rival captains**
-who **trash-talk before each league night** and **react to the result**, plus a **midseason
-turn** and a **championship finale** (win = the alley is saved). A small dialogue engine
-drives it; a fresh season replays the beats but not the intro.
+**For developers.** No build step. Plain scripts, loaded in order:
+`px/px.js` (palette, sprite buffers, bitmap fonts, canvas scaling), `px/chars.js`
+(the cast), `px/world.js` (the alley), `px/icons.js`, `px/ui.js` + `px/ui.css`
+(dialogue, menus, windows), `px/mini.js` (minigame frame), `league.js` (save, season,
+economy), `story.js` (dialogue), `audio.js` (synthesised sound and music),
+`main.js` (the alley), `game.js` + `scene3d.js` (bowling, three.js + cannon.js),
+`pizza.js`, `arcade.js`. The save lives in the browser's localStorage.
 
-**Walkable alley (beta)** — `alley.html` (linked from the top of the hub) is a first pass
-at a *Dave-the-Diver*-style **walkable scene**: your **code-drawn character** (no emoji)
-strolls the alley — arrow keys / on-screen ◀ ▶ / tap-to-walk — up to Gus, Rosa, the repair
-bench, the pro shop, or the standings board, and you press the action button to bowl, take a
-job, or talk. Characters are drawn procedurally in `sprites.js` (swap for real sprite sheets
-later behind the same draw calls). Story beats + dialogue (with drawn face portraits) play here too.
-
-**Walkable alley in 3D (beta)** — `alley3d.html` is the real-graphics version: an actual 3D
-room rendered with Three.js (ES-module build), where your character and the NPCs are
-**Kenney's CC0 "Mini Characters"** — rigged, low-poly 3D models with **walk / idle animations**
-that play as you move (arrow keys / WASD / on-screen pad / tap-to-walk). Walk up to Gus, Rosa,
-Mac, Sal or the standings board and press the action button. Loads the animated GLBs via a
-vendored `GLTFLoader` (ES modules, so this page needs to run over a local server, not `file://`).
-Character art © [Kenney](https://kenney.nl) — CC0 (see `assets/characters/LICENSE-kenney.txt`).
-
-The bowling itself has a deliberately **clean, "not jumbled" look** inspired by *Dave the Diver*: the scene renders to a
-low-resolution buffer and is upscaled **nearest-neighbour** for crisp chunky pixels,
-with distinct depth layers (sharp warm lane up front, hazy cool background) and
-**restrained lighting** — no heavy bloom. The 3D canvas is pixelated; the flat,
-high-contrast HUD sits crisply on top in the corners.
-
-The heart of it is a **deliberate, WYSIWYG shot**: you dial in **AIM** (where you
-stand), **POWER**, **CURVE** (which way & how much it hooks), and **SPIN** (rev rate,
-which amplifies the back-end hook) with sliders, and a **live blue line on the lane
-previews exactly where the ball will travel** — then you **THROW** and the ball rolls
-with real physics into a 10-pin rack. The preview is faithful because the lane uses
-low friction so the ball holds its forward speed (the same model the preview draws).
-
-**How to play**
-- Drag the **AIM / POWER / CURVE / SPIN** sliders to shape the shot (desktop:
-  **arrow keys** nudge aim; focus a slider and use its own arrows).
-- The **blue line + ring** show the predicted path and entry point — then **THROW**
-  (or **Space/Enter**). The camera follows the ball down the lane into the pins.
-- Note: **lower power hooks more** than high power (slower ball = more break) — a real
-  bowling skill dimension.
-- Full standard **10-frame scoring** (strikes, spares, 10th-frame bonus balls).
-- Beat **140** to win the **league night**; your week record & best save locally.
-- Sound is procedural (Web Audio) — a rolling rumble, a pin crash on impact, and a
-  strike/spare chime.
-
-**Tuning** — shot feel lives in the `SHOT` block at the top of
-[`games/bowling/scene3d.js`](games/bowling/scene3d.js): `speedMin/Max` (POWER → ~10–22
-mph), `bulge` (how far the CURVE arcs across the lane), `spinBase` (arc at zero SPIN),
-`humpSkew` (where the arc peaks), `steerStopZ` (handoff to physics before the pins).
-The curve is **kinematic** — the ball steers along a designed arc while forward motion
-stays physical — so the drawn preview line is exactly the lane path. Lane uses real
-dimensions (60 ft, 41.5″ wide); physics runs at a small fixed step (`FIXED`, `MAX_SUBSTEPS`)
-to stop the fast ball tunnelling through the pins. Pin liveliness is the pin/ball
-`ContactMaterial` restitution + pin damping. Camera framing is `camHome`/`camLookHome`/`CAM`;
-pixel crunch is `PIXEL`; the 140 win line is at the top of [`game.js`](games/bowling/game.js).
-
-> **Roadmap toward the bigger game** (*Dave the Diver*-style story + side quests
-> around the alley — cooking pizza, fixing arcade machines — wrapped in a league
-> season): this build is the playable **bowling core**. A hub/world, characters,
-> dialogue, and the side-quest mini-games layer on top of this same engine. A PS5 /
-> Switch 2 release would be a later port to Unity/Unreal (which need licensed
-> console devkits); the design and feel here carry over directly.
+**iPhone app.** [`pinkings-ios/`](pinkings-ios/README.md) wraps the game with
+Capacitor and builds it on GitHub's Macs. That README lists the App Store steps.
 
 ## Run it
 **Windows, easiest:** after pulling the latest code, double-click **`PLAY.bat`** in the

@@ -52,3 +52,12 @@
 .opt-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 6); margin-bottom: calc(var(--u) * 4); }
 .credits { color: var(--sand); }
 .credits h4 { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--teal); margin: calc(var(--u) * 5) 0 calc(var(--u) * 2); }
+
+/* ---------- upright phones: stack the HUD so nothing overlaps ---------- */
+@media (max-aspect-ratio: 1/1) {
+  .hud-r { top: calc(var(--u) * 27 + var(--sat)); left: calc(var(--u) * 7 + var(--sal)); right: calc(var(--u) * 7 + var(--sar)); justify-content: flex-end; }
+  .hud-r .px-chip:first-child { margin-right: auto; }
+  .goal { top: calc(var(--u) * 48 + var(--sat)); right: calc(var(--u) * 7 + var(--sar)); height: auto; min-height: calc(var(--u) * 13); white-space: normal; padding-top: calc(var(--u) * 2); padding-bottom: calc(var(--u) * 2); }
+}
+.turn-hint { display: none; position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 40 + var(--sab)); background: rgba(28, 20, 50, .9); color: var(--sand); pointer-events: none; }
+@media (max-aspect-ratio: 1/1) and (pointer: coarse) { .turn-hint { display: inline-flex; } }

@@ -414,7 +414,7 @@
   function boot() {
     refs = M.hud([{ id: 'money', icon: 'coin', text: '$0' }, { id: 'served', icon: 'pizza' }, { id: 'combo', icon: 'flame', text: 'x0' }, { id: 'clock', icon: 'clock', text: M.clock(SHIFT_MS), cls: 'clock' }],
       () => UI.confirm('Clock out early?', 'You keep what you have earned so far. The shift still counts.', 'Clock out', 'Keep working', end));
-    M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, key });
+    M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, key, bars: ['#170f2b', '#262038'] });
     M.brief({ title: 'Dinner rush', icon: 'pizza', who: 'rosa', from: 'rosa',
       quote: 'Ninety seconds of rush. Orders are in the bubbles. Do not burn my pies.',
       steps: [['chat', '<b>Tap a customer</b> to take their order.'], ['pizza', '<b>Add the toppings</b> in their bubble, then <b>Bake</b>.'],

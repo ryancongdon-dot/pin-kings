@@ -264,7 +264,7 @@ const Scene = (() => {
         pin.position.set(nx + sp[0], 0.19, sp[1]);
         scene.add(pin);
       }
-      const nl = new THREE.PointLight(0xffe8c4, 0.35, 4);
+      const nl = new THREE.PointLight(0xffe8c4, 0.2, 4);
       nl.position.set(nx, 1.5, Z_HEAD - 0.2); scene.add(nl);
     }
     // divider caps between lanes (the ball-return humps)
@@ -316,7 +316,7 @@ const Scene = (() => {
       new THREE.MeshBasicMaterial({ map: signTex(look.sign), transparent: true, fog: false, toneMapped: false, color: new THREE.Color(1.6, 1.6, 1.6) }));
     sign.position.set(0, 3.45, -LANE_LEN - 0.9);
     scene.add(sign);
-    if (look.sign) { const sl = new THREE.PointLight(0xff3d94, 1.1, 16); sl.position.set(0, 3.3, -LANE_LEN + 1.5); scene.add(sl); }
+    if (look.sign) { const sl = new THREE.PointLight(0xff3d94, 0.4, 12); sl.position.set(0, 3.3, -LANE_LEN + 1.5); scene.add(sl); }
     // warm glow strip just above the pins (lights the deck visually)
     const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HW * 2, 0.08, 0.3),
       new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffdf9e, emissiveIntensity: 1.5 }));
@@ -815,7 +815,7 @@ const Scene = (() => {
     // restrained lighting: soft fill + one warm key with gentle shadows
     scene.add(new THREE.HemisphereLight(0xe0d4e8, 0x2a1f4d, 0.4));
     // pin-deck spotlight so you can SEE what you're aiming at
-    const deckLight = new THREE.PointLight(0xffe8c4, 1.1, 8);
+    const deckLight = new THREE.PointLight(0xffe8c4, 0.42, 7);
     deckLight.position.set(0, 1.8, Z_HEAD - 0.4);
     scene.add(deckLight);
     const key = new THREE.DirectionalLight(0xffe6c0, 0.8);

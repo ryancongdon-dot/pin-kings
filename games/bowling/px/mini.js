@@ -43,6 +43,7 @@ const Mini = (() => {
     const tunes = () => { if (window.GameAudio) { GameAudio.resume(); GameAudio.startMusic(); } };
     window.addEventListener('pointerdown', tunes, { once: true });
     window.addEventListener('keydown', tunes, { once: true });
+    document.body.appendChild(UI.h('div', 'px-chip turn-hint', 'Turn your phone sideways for a bigger view'));
     requestAnimationFrame(loop);
     if (window.UI) UI.fadeIn();
   }
@@ -53,7 +54,9 @@ const Mini = (() => {
     st.t += dt;
     if (st.running && game.update && !(window.UI && UI.busy())) game.update(dt);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    PX.R(ctx, 0, 0, st.W, st.H, P.ink);
+    // on tall screens the room continues above and below the play field
+    const bars = game.bars || [P.ink, P.ink];
+    PX.R(ctx, 0, 0, st.W, st.oy + 1, bars[0]); PX.R(ctx, 0, st.oy + st.VH - 1, st.W, st.H - st.oy - st.VH + 1, bars[1]);
     ctx.translate(0, st.oy);
     game.draw(ctx, st);
     for (let i = floats.length - 1; i >= 0; i--) {

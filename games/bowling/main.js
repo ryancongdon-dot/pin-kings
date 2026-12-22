@@ -445,7 +445,7 @@
   }
   function showTitle() {
     mode = 'title'; near = null; paintAct();
-    $('hud').classList.add('hidden'); $('pad').classList.add('hidden');
+    $('hud').classList.add('hidden'); $('pad').classList.add('hidden'); $('turn-hint').classList.add('hidden');
     $('title').classList.remove('hidden');
     $('btn-continue').classList.toggle('hidden', !S.introSeen);
     $('btn-new').classList.toggle('ghost', S.introSeen);
@@ -459,7 +459,8 @@
   }
   function enterPlay() {
     mode = 'play';
-    $('hud').classList.remove('hidden'); $('pad').classList.remove('hidden');
+    $('hud').classList.remove('hidden'); $('pad').classList.remove('hidden'); $('turn-hint').classList.remove('hidden');
+    setTimeout(() => $('turn-hint').classList.add('hidden'), 9000);
     const from = sessionStorage.getItem('pk_from'); sessionStorage.removeItem('pk_from');
     player.x = ({ lanes: 470, rosa: 744, mac: 934 })[from] || 104;
     player.dir = 1; player.target = null; player.still = 9;

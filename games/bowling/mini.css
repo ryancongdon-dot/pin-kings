@@ -12,3 +12,5 @@
 .mini-list { gap: calc(var(--u) * 2); }
 .mini-row { justify-content: space-between; padding: calc(var(--u) * 2) calc(var(--u) * 5); min-height: 0; }
 .mini-row b { white-space: nowrap; }
+.turn-hint { display: none; position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 30 + var(--sab)); background: rgba(28, 20, 50, .9); color: var(--sand); pointer-events: none; white-space: nowrap; }
+@media (max-aspect-ratio: 1/1) and (pointer: coarse) { .turn-hint { display: inline-flex; } }
