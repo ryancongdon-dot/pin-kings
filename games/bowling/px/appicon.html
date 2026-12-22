@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pin Kings - app icon</title>
+  <style>body { margin: 0; background: #120d1f; } canvas { display: block; image-rendering: pixelated; }</style>
+</head>
+<body>
+  <!-- The app icon, drawn in code on a 64x64 grid. Open with ?s=1024 for the full-size PNG. -->
+  <canvas id="c"></canvas>
+  <script src="px.js"></script>
+  <script>
+    (function () {
+      var P = PX.P, R = PX.R;
+      var art = document.createElement('canvas'); art.width = 64; art.height = 64;
+      var c = art.getContext('2d');
+      // sunset sky
+      PX.vbands(c, 0, 0, 64, 40, ['#281d47', '#3a2c66', '#6b2f8f', '#a8347f', '#e23a8c', '#f26a59', '#ffad5a']);
+      PX.disc(c, 32, 40, 15, '#fff2a6'); PX.disc(c, 32, 40, 12, '#ffffff');
+      for (var k = 0; k < 9; k++) R(c, (k * 23) % 61, 3 + (k * 7) % 14, 1, 1, '#d4a3ff');
+      // the lane, running off to the horizon
+      R(c, 0, 40, 64, 24, '#2b2752');
+      for (var y = 40; y < 64; y++) {
+        var hw = 6 + (y - 40) * 1.25;
+        R(c, Math.round(32 - hw), y, Math.round(hw * 2), 1, y % 2 ? '#f1bb67' : '#e9ae58');
+        R(c, Math.round(32 - hw) - 2, y, 2, 1, '#120d1f'); R(c, Math.round(32 + hw), y, 2, 1, '#120d1f');
+      }
+      R(c, 0, 40, 64, 1, '#120d1f');
+      // the pin
+      var hwv = [2, 4, 5, 5, 6, 6, 6, 5, 5, 4, 4, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 9, 9, 9, 8, 8, 8, 7, 7, 6];
+      var py = 17;
+      for (var i = 0; i < hwv.length; i++) R(c, 32 - hwv[i] - 1, py + i - 1, hwv[i] * 2 + 3, 3, '#120d1f');
+      for (i = 0; i < hwv.length; i++) {
+        var h = hwv[i], red = (i === 11 || i === 12 || i === 14);
+        R(c, 32 - h, py + i, h * 2 + 1, 1, red ? '#d1383e' : '#f7edd6');
+        R(c, 32 + Math.ceil(h * 0.35), py + i, h - Math.ceil(h * 0.35) + 1, 1, red ? '#962033' : '#d9c9a8');
+        if (h > 3) R(c, 32 - h + 1, py + i, 1, 1, red ? '#f26a59' : '#ffffff');
+      }
+      // the crown
+      var cy = 8;
+      R(c, 24, cy + 4, 17, 6, '#120d1f'); R(c, 24, cy - 1, 5, 6, '#120d1f'); R(c, 30, cy - 3, 5, 8, '#120d1f'); R(c, 36, cy - 1, 5, 6, '#120d1f');
+      R(c, 25, cy + 5, 15, 4, '#ffd13d'); R(c, 25, cy + 8, 15, 1, '#d6951a'); R(c, 25, cy + 5, 15, 1, '#fff2a6');
+      R(c, 25, cy, 3, 5, '#ffd13d'); R(c, 31, cy - 2, 3, 7, '#ffd13d'); R(c, 37, cy, 3, 5, '#ffd13d');
+      R(c, 26, cy + 1, 1, 1, '#fff2a6'); R(c, 32, cy - 1, 1, 1, '#fff2a6'); R(c, 38, cy + 1, 1, 1, '#fff2a6');
+      R(c, 32, cy + 6, 1, 2, '#d1383e'); R(c, 27, cy + 6, 1, 2, '#3ddfcd'); R(c, 37, cy + 6, 1, 2, '#3ddfcd');
+      // the ball
+      PX.disc(c, 15, 49, 12, '#120d1f'); PX.disc(c, 15, 49, 11, '#119c96'); PX.disc(c, 14, 48, 9, '#3ddfcd');
+      PX.disc(c, 17, 51, 8, '#22b8ad'); PX.disc(c, 13, 46, 6, '#3ddfcd');
+      R(c, 9, 42, 3, 2, '#b8fbee'); R(c, 8, 44, 1, 2, '#b8fbee');
+      R(c, 15, 45, 2, 2, '#0e5560'); R(c, 19, 46, 2, 2, '#0e5560'); R(c, 17, 50, 2, 2, '#0e5560');
+
+      var s = +(new URLSearchParams(location.search).get('s')) || 512;
+      var out = document.getElementById('c'); out.width = s; out.height = s;
+      var o = out.getContext('2d');
+      o.imageSmoothingEnabled = (s % 64 !== 0); o.imageSmoothingQuality = 'high';
+      if (s % 64 === 0) o.drawImage(art, 0, 0, s, s);
+      else { var big = document.createElement('canvas'); big.width = 1024; big.height = 1024; var b = big.getContext('2d'); b.imageSmoothingEnabled = false; b.drawImage(art, 0, 0, 1024, 1024); o.drawImage(big, 0, 0, s, s); }
+      window.__icon = out;
+    })();
+  </script>
+</body>
+</html>

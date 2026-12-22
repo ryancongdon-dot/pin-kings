@@ -127,7 +127,8 @@
       PX.R(c, x, 0, 1, CH, '#9c7f63');
       PX.R(c, x + 1, 6, w - 1, 1, '#c8ae86');
       PX.textC(c, String(i + 1), x + w / 2 + 1, 1, '#9c7f63', 3);
-      const marks = rollMarks(fr, i), n = i === 9 ? 3 : 2, mw = 7;
+      let marks = rollMarks(fr, i); const n = i === 9 ? 3 : 2, mw = 7;
+      if (i < 9 && marks[0] === 'X') marks = ['', 'X'];
       const x0 = x + w - n * mw - 1;
       for (let j = 0; j < n; j++) {
         PX.R(c, x0 + j * mw, 7, 1, 9, '#c8ae86');
@@ -336,6 +337,7 @@
       const rival = RIVAL();
       const r = L.recordNight(total);
       el.resultTitle.textContent = r.win ? 'You win the night' : 'Tough night';
+      el.oppTotal.textContent = r.oppScore;
       el.resultBody.innerHTML =
         `<div class="big-score">${r.you}<span class="vs2">VS</span><span class="them">${r.oppScore}</span></div>` +
         row(r.win ? 'Beat the ' + r.opp : 'Lost to the ' + r.opp, (r.win ? 'Win bonus' : 'Night pay') + ' $' + r.pay) +
@@ -455,6 +457,8 @@
     pb.appendChild(Icons.el('ball', 1, '#' + ('000000' + ball.color.toString(16)).slice(-6)));
     pb.appendChild(document.createTextNode(ball.name + ', ' + ball.weight + ' lb'));
     if (window.UI) UI.fadeIn();
+    // for automated checks: finish a game from a list of frames
+    window.__bowl = { G, finish(rolls) { rolls.forEach((r, i) => { G.frames[i].rolls = r.slice(); }); G.frame = 9; computeScores(); renderSheet(); endGame(); } };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

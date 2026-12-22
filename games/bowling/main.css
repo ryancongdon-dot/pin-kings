@@ -14,7 +14,7 @@
 .pips i { width: calc(var(--u) * 4); height: calc(var(--u) * 4); background: #45435a; box-shadow: 0 0 0 var(--u) var(--ink); }
 .pips i.on { background: var(--teal); }
 
-#act { position: fixed; z-index: 25; left: 50%; bottom: calc(var(--u) * 9 + var(--sab)); transform: translateX(-50%); margin: 0; }
+#act { position: fixed; z-index: 25; left: 50%; top: 0; transform: translateX(-50%); margin: 0; }
 #act:active { transform: translateX(-50%) translateY(calc(var(--u) * 2)); }
 #act .key { font: 400 var(--p) 'Press Start 2P', monospace; background: var(--ink); color: var(--gold); padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 1); margin-left: calc(var(--u) * 2); }
 #pad { position: fixed; z-index: 25; left: calc(var(--u) * 7 + var(--sal)); bottom: calc(var(--u) * 9 + var(--sab)); display: flex; gap: calc(var(--u) * 5); }

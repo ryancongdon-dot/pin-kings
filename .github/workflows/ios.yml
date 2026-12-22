@@ -1,0 +1,117 @@
+# Builds the Pin Kings iPhone app on a GitHub-hosted Mac (no Mac of your own needed).
+#
+#   build-check : compiles the app for the iOS simulator, unsigned. Runs whenever the
+#                 wrapper or the game changes. Proves the Xcode project builds.
+#   testflight  : signs the app and uploads it to TestFlight. Runs only when you push
+#                 a tag that starts with "ios-" (for example ios-1.0.0) or start it by
+#                 hand, and only works once the Apple secrets below are set.
+#
+# Secrets needed for the testflight job (Settings > Secrets and variables > Actions):
+#   APPLE_TEAM_ID   your 10-character Apple Developer Team ID
+#   IOS_BUNDLE_ID   the bundle ID you registered, e.g. com.yourname.pinkings
+#   ASC_KEY_ID      App Store Connect API key ID
+#   ASC_ISSUER_ID   App Store Connect API issuer ID
+#   ASC_KEY_P8      the full text of the AuthKey_XXXX.p8 file
+name: iOS app
+
+on:
+  push:
+    branches: ['claude/lucid-rubin-466u6a', 'main']
+    paths: ['pinkings-ios/**', '.github/workflows/ios.yml']
+    tags: ['ios-*']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Sign and upload to TestFlight'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-check:
+    name: Build for the simulator
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Capacitor
+        working-directory: pinkings-ios
+        run: npm ci
+      - name: Bundle the game into the app
+        working-directory: pinkings-ios
+        run: npm run sync
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Build (simulator, unsigned)
+        working-directory: pinkings-ios/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Check the game is inside the app
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          test -f "$APP/public/index.html" && test -f "$APP/public/scene3d.js"
+          du -sh "$APP"
+
+  testflight:
+    name: Sign and upload to TestFlight
+    needs: build-check
+    if: startsWith(github.ref, 'refs/tags/ios-') || inputs.upload
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Check the Apple secrets are set
+        run: |
+          for v in APPLE_TEAM_ID IOS_BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [ -z "${!v}" ]; then echo "::error::Secret $v is not set. See pinkings-ios/README.md."; exit 1; fi
+          done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Capacitor
+        working-directory: pinkings-ios
+        run: npm ci
+      - name: Bundle the game into the app
+        working-directory: pinkings-ios
+        run: npm run sync
+      - name: Write the App Store Connect key
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+      - name: Archive
+        working-directory: pinkings-ios/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/PinKings.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$IOS_BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" CODE_SIGN_STYLE=Automatic \
+            -quiet archive
+      - name: Upload to App Store Connect
+        working-directory: pinkings-ios
+        run: |
+          sed "s/__TEAM__/$APPLE_TEAM_ID/" ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/PinKings.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

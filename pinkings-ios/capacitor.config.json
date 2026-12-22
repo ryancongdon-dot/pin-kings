@@ -1,0 +1,11 @@
+{
+  "appId": "com.pinkings.game",
+  "appName": "Pin Kings",
+  "webDir": "www",
+  "backgroundColor": "#170f2b",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#170f2b"
+  }
+}
