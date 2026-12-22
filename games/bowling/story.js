@@ -8,7 +8,7 @@
 // short scene every time a renovation goes in.
 const Story = (() => {
   'use strict';
-  const KEY = 'pinkings_story_v1';
+  const KEY = 'pinkings_story_v2';     // v2: the pixel-art rewrite has a new intro
   const L = window.League;
 
   const TEAM_RIVAL = {
