@@ -1,0 +1,54 @@
+/* main.css — layout for the alley hub (title screen, HUD, walk pad). */
+#stage { position: fixed; left: 0; top: 0; display: block; touch-action: none; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 20;
+  padding: calc(var(--u) * 6 + var(--sat)) calc(var(--u) * 7 + var(--sar)) 0 calc(var(--u) * 7 + var(--sal)); }
+#hud > * { pointer-events: auto; }
+.hud-l, .hud-r { position: absolute; top: calc(var(--u) * 6 + var(--sat)); display: flex; gap: calc(var(--u) * 5); align-items: center; }
+.hud-l { left: calc(var(--u) * 7 + var(--sal)); }
+.hud-r { right: calc(var(--u) * 7 + var(--sar)); }
+.hud-r .px-btn { margin: 0 var(--u); min-height: calc(var(--u) * 16); }
+.goal { position: absolute; left: calc(var(--u) * 7 + var(--sal)); top: calc(var(--u) * 27 + var(--sat)); height: calc(var(--u) * 13); background: rgba(28, 20, 50, .86); color: var(--sand); }
+.goal b { color: var(--gold); }
+.pips { display: inline-flex; gap: calc(var(--u) * 2); margin-left: calc(var(--u) * 2); }
+.pips i { width: calc(var(--u) * 4); height: calc(var(--u) * 4); background: #45435a; box-shadow: 0 0 0 var(--u) var(--ink); }
+.pips i.on { background: var(--teal); }
+
+#act { position: fixed; z-index: 25; left: 50%; bottom: calc(var(--u) * 9 + var(--sab)); transform: translateX(-50%); margin: 0; }
+#act:active { transform: translateX(-50%) translateY(calc(var(--u) * 2)); }
+#act .key { font: 400 var(--p) 'Press Start 2P', monospace; background: var(--ink); color: var(--gold); padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 1); margin-left: calc(var(--u) * 2); }
+#pad { position: fixed; z-index: 25; left: calc(var(--u) * 7 + var(--sal)); bottom: calc(var(--u) * 9 + var(--sab)); display: flex; gap: calc(var(--u) * 5); }
+#pad .px-btn { min-width: calc(var(--u) * 24); min-height: calc(var(--u) * 22); font: 400 var(--pl) 'Press Start 2P', monospace; opacity: .9; margin: 0 var(--u); }
+@media (hover: hover) and (pointer: fine) { #pad { display: none; } }
+@media (pointer: coarse) { #act .key { display: none; } }
+
+/* ---------- title ---------- */
+#title { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 5);
+  background: linear-gradient(rgba(14, 10, 24, .2), rgba(14, 10, 24, .78)); padding: calc(var(--u) * 6); text-align: center; }
+#logo { width: calc(var(--u) * 232); max-width: 94vw; height: auto; aspect-ratio: 232 / 62; animation: logo-in .5s steps(6) both; }
+@keyframes logo-in { from { transform: translateY(calc(var(--u) * -14)); opacity: 0; } to { transform: none; opacity: 1; } }
+.tagline { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--teal); text-shadow: 0 var(--u) 0 var(--ink); letter-spacing: .08em; }
+.title-btns { display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); min-width: calc(var(--u) * 110); }
+#title .foot { position: absolute; bottom: calc(var(--u) * 5 + var(--sab)); left: 0; right: 0; color: var(--mist); }
+
+/* ---------- windows built by main.js ---------- */
+.shop-ball { width: calc(var(--u) * 24); height: calc(var(--u) * 24); flex: none; }
+.stat { display: flex; align-items: center; gap: calc(var(--u) * 3); color: var(--mist); }
+.stat { margin-top: calc(var(--u) * 2); }
+.stat .lbl { font-family: 'Press Start 2P', monospace; font-size: var(--p); min-width: calc(var(--u) * 26); }
+.stat .lbl.r { min-width: 0; margin-left: calc(var(--u) * 6); }
+.px-row .px-bar { width: calc(var(--u) * 34); }
+.two { display: grid; grid-template-columns: 1.15fr 1fr; gap: calc(var(--u) * 6); }
+@media (max-aspect-ratio: 1/1) { .two { grid-template-columns: 1fr; } }
+.res { display: flex; align-items: center; gap: calc(var(--u) * 3); padding: calc(var(--u) * 2) calc(var(--u) * 3); background: var(--night); margin-bottom: calc(var(--u) * 2); }
+.res .wk { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--mist); width: calc(var(--u) * 20); }
+.res .w { color: var(--green); font-weight: 700; } .res .l { color: #f26a59; font-weight: 700; }
+.res.next { box-shadow: inset 0 0 0 var(--u) var(--gold); }
+.sect { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--mist); margin: 0 0 calc(var(--u) * 4); }
+.big-line { font: 400 var(--pl) 'Press Start 2P', monospace; color: var(--gold); text-shadow: 0 var(--u) 0 var(--ink); text-align: center; margin: calc(var(--u) * 3) 0 calc(var(--u) * 5); line-height: 1.4; }
+.center { text-align: center; }
+.help p { margin: 0 0 calc(var(--u) * 4); }
+.help .k { font: 400 var(--p) 'Press Start 2P', monospace; background: var(--ink); color: var(--gold); padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 1); }
+.opt-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 6); margin-bottom: calc(var(--u) * 4); }
+.credits { color: var(--sand); }
+.credits h4 { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--teal); margin: calc(var(--u) * 5) 0 calc(var(--u) * 2); }

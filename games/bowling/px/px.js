@@ -286,15 +286,24 @@ const PX = (() => {
     function fit() {
       const dpr = window.devicePixelRatio || 1;
       const dw = Math.round(window.innerWidth * dpr), dh = Math.round(window.innerHeight * dpr);
+      const mw = typeof minW === 'function' ? minW(dw, dh) : minW;
       let s = Math.max(1, Math.round(dh / targetH));
-      while (s > 1 && dw / s < minW) s--;
+      while (s > 1 && dw / s < mw) s--;
       st.s = s; st.u = s / dpr;
       st.W = Math.ceil(dw / s); st.H = Math.ceil(dh / s);
       if (canvas) {
         canvas.width = st.W; canvas.height = st.H;
         canvas.style.width = (st.W * st.u) + 'px'; canvas.style.height = (st.H * st.u) + 'px';
       }
-      document.documentElement.style.setProperty('--u', st.u + 'px');
+      const root = document.documentElement.style;
+      root.setProperty('--u', st.u + 'px');
+      // Pixel fonts only stay sharp when one font pixel covers a whole number of
+      // device pixels. Pixelify Sans sits on a 10-unit grid, Press Start 2P on 8.
+      const k1 = s, k0 = Math.max(1, Math.round(s * 0.7));
+      root.setProperty('--f', (10 * k1 / dpr) + 'px');     // body, large  (1 font px = 1 art px)
+      root.setProperty('--fs', (10 * k0 / dpr) + 'px');    // body, small
+      root.setProperty('--p', (8 * k0 / dpr) + 'px');      // display, small
+      root.setProperty('--pl', (8 * k1 / dpr) + 'px');     // display, large
       if (onResize) onResize(st);
     }
     window.addEventListener('resize', fit);

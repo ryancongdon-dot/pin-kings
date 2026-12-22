@@ -235,6 +235,24 @@ const World = (() => {
         c.globalAlpha = 1;
         L(px, 116, 22, '#eaf2ff', 1.0); G(px, 116, 12, '#cfe0ff', 0.28);
       }
+      // pins on every deck; lanes with a bowler get a ball rolling down and a reset
+      const bowlers = opt.bowlers || [], BALLC = ['#4c97f2', '#d1383e', '#6dd169', '#a257d6'];
+      anims.push((ctx, t) => {
+        for (let i = 0; i < NL; i++) {
+          const act = bowlers.indexOf(i) >= 0;
+          const per = 5200 + i * 700, ph = act ? ((t + i * 1900) % per) / per : 1;
+          const rolling = act && ph < 0.22, down = act && ph >= 0.22 && ph < 0.6;
+          const cx = laneCx(i);
+          if (!down) {
+            ctx.fillStyle = '#ffffff';
+            for (const [ox, oy] of [[-6, 0], [-2, 0], [2, 0], [6, 0], [-4, 1], [0, 1], [4, 1], [-2, 2], [2, 2], [0, 3]]) ctx.fillRect(lpx(cx + ox * 1.4, 119), 117 + oy, 1, 2);
+          } else {
+            ctx.fillStyle = '#d7d5e4'; ctx.fillRect(lpx(cx - 6, 119), 120, 2, 1); ctx.fillRect(lpx(cx + 4, 119), 119, 2, 1);
+            if (ph < 0.3) { ctx.fillStyle = '#ffffff'; ctx.fillRect(lpx(cx - 2, 119), 114, 1, 2); ctx.fillRect(lpx(cx + 5, 119), 113, 2, 1); ctx.fillRect(lpx(cx - 7, 119), 115, 2, 1); }
+          }
+          if (rolling) { const k = ph / 0.22, y = Math.round(176 - k * 54); disc(ctx, lpx(cx + (i % 2 ? 4 : -4) * (1 - k), y), y, k < 0.45 ? 2 : 1, BALLC[i % 4]); }
+        }
+      });
       R(c, lpx(LX0, FLOOR), FLOOR - 1, lpx(LX0 + NL * PITCH, FLOOR) - lpx(LX0, FLOOR), 1, '#fbe19c');
       R(c, xa, FLOOR, xb - xa, 3, '#84520f'); R(c, xa, FLOOR, xb - xa, 1, '#ffd13d');                 // brass step
       // pillars framing the hall
