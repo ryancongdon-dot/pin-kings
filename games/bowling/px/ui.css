@@ -7,11 +7,11 @@
 /* Pixelify's digits are easy to misread at small sizes (2/5/7/8), so numbers and
    money signs come from Press Start 2P, scaled to land on the same pixel grid. */
 @font-face { font-family: 'Pixelify Sans'; font-weight: 400; font-display: swap; size-adjust: 80%;
-  src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); unicode-range: U+0030-0039, U+0023-0025; }
+  src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); unicode-range: U+0030-0039, U+0023-0025, U+3A; }
 @font-face { font-family: 'Pixelify Sans'; font-weight: 600; font-display: swap; size-adjust: 80%;
-  src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); unicode-range: U+0030-0039, U+0023-0025; }
+  src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); unicode-range: U+0030-0039, U+0023-0025, U+3A; }
 @font-face { font-family: 'Pixelify Sans'; font-weight: 700; font-display: swap; size-adjust: 80%;
-  src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); unicode-range: U+0030-0039, U+0023-0025; }
+  src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); unicode-range: U+0030-0039, U+0023-0025, U+3A; }
 @font-face { font-family: 'Press Start 2P'; font-weight: 400; font-display: swap; src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); }
 
 :root {

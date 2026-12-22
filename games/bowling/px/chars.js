@@ -430,10 +430,11 @@ const Chars = (() => {
   }
   const PW = 48, PH = 48;
   const pcache = {};
-  function portrait(id, mood = 'neutral') {
-    const key = id + ':' + mood;
+  // id may be a cast id or a spec object (random regulars); bare = no backdrop card
+  function portrait(id, mood = 'neutral', noCard = false) {
+    const spec = typeof id === 'string' ? (SPEC[id] || SPEC.you) : id;
+    const key = (typeof id === 'string' ? id : (id._key || (id._key = 'c' + Math.random().toString(36).slice(2)))) + ':' + mood + (noCard ? ':b' : '');
     if (pcache[key]) return pcache[key];
-    const spec = SPEC[id] || SPEC.you;
     const sk = SKIN[spec.skin] || SKIN.tan;
     const H = [dark(spec.hair[1], 0.38), spec.hair[1], lite(spec.hair[1], 0.34)];
     // base sprite with a blank face, cropped to head + shoulders
@@ -500,6 +501,7 @@ const Chars = (() => {
     }
     if (spec.stubble) for (let y = hy + 16; y < hy + 23; y++) for (let x = hx + 3 + (y & 1); x < hx + 25; x += 2) if (g.get(x, y) === sk[1]) g.set(x, y, mix(sk[1], sk[0], 0.7));
     g.outline(0.74);
+    if (noCard) return (pcache[key] = g.toCanvas());
     // card: tinted backdrop + character
     const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
     const ctx = cv.getContext('2d');

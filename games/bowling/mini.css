@@ -1,0 +1,14 @@
+/* mini.css — chrome shared by the side-job minigames (pizza, repair). */
+#stage { position: fixed; left: 0; top: 0; display: block; touch-action: none; }
+.mini-hud { position: fixed; z-index: 20; top: calc(var(--u) * 6 + var(--sat)); left: calc(var(--u) * 7 + var(--sal)); display: flex; gap: calc(var(--u) * 5); flex-wrap: wrap; pointer-events: none; }
+.mini-hud .px-chip b { color: var(--cream); min-width: 1.6em; text-align: right; }
+.mini-hud .px-chip.clock b { color: var(--gold); }
+.mini-hud .px-chip.low b { color: #f26a59; }
+.mini-quit { position: fixed; z-index: 20; top: calc(var(--u) * 6 + var(--sat)); right: calc(var(--u) * 8 + var(--sar)); margin: 0; }
+.mini-brief { display: flex; align-items: center; gap: calc(var(--u) * 6); margin-bottom: calc(var(--u) * 5); }
+.mini-face { width: calc(var(--u) * 48); height: calc(var(--u) * 48); flex: none; box-shadow: 0 0 0 var(--u) var(--ink); }
+.mini-quote { color: var(--cream); }
+.mini-pay { font: 400 calc(var(--pl) * 2) 'Press Start 2P', monospace; color: var(--gold); text-shadow: 0 calc(var(--u) * 2) 0 var(--ink); line-height: 1.1; margin-left: auto; padding: 0 calc(var(--u) * 4); }
+.mini-list { gap: calc(var(--u) * 2); }
+.mini-row { justify-content: space-between; padding: calc(var(--u) * 2) calc(var(--u) * 5); min-height: 0; }
+.mini-row b { white-space: nowrap; }
