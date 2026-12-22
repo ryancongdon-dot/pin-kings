@@ -13,8 +13,15 @@
   const AIM_STEP = 0.04;        // keyboard aim nudge per press
   const L = (typeof window !== 'undefined' && window.League) ? window.League : null;
 
+  // lanes.html?mode=practice is a no-stakes game even while a league night is locked in
+  const PRACTICE = new URLSearchParams(window.location.search).get('mode') === 'practice';
+  const night = () => ((PRACTICE || !L) ? null : L.activeNight());
+  const RIVAL = () => { const n = night(); return (n && window.Story) ? Story.rivalOf(n.opp) : null; };
+
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const $ = (id) => document.getElementById(id);
+  const sfx = (n) => { if (window.GameAudio) GameAudio.play(n); };
+  const leave = () => { if (window.UI) UI.go('index.html'); else window.location.href = 'index.html'; };
 
   // ---------- game state ----------
   const G = {
@@ -50,6 +57,8 @@
       resultBody: $('result-body'),
       btnAgain: $('btn-again'),
       btnHub: $('btn-hub'),
+      oppTotal: $('opp-total'), oppName: $('opp-name'),
+      faceYou: $('face-you'), faceOpp: $('face-opp'),
     };
   }
 
@@ -103,44 +112,68 @@
     return last;
   }
 
-  // ---------- scoresheet ----------
+  // ---------- scoresheet (pixel canvas: cream paper, ink grid) ----------
+  const CW = 19, CH = 24, C10 = 27;
   function renderSheet() {
-    if (!el.sheet) return;
-    let html = '';
+    const cv = el.sheet; if (!cv) return;
+    const W = CW * 9 + C10 + 1;
+    if (cv.width !== W) { cv.width = W; cv.height = CH; cv.style.width = 'calc(var(--u) * ' + W + ')'; cv.style.height = 'calc(var(--u) * ' + CH + ')'; }
+    const c = cv.getContext('2d');
+    PX.R(c, 0, 0, W, CH, '#f7edd6');
     for (let i = 0; i < FRAMES; i++) {
-      const fr = G.frames[i];
+      const fr = G.frames[i], x = i * CW, w = i === 9 ? C10 : CW;
       const cur = (i === G.frame && G.phase !== 'gameover');
-      html += `<div class="fr${cur ? ' cur' : ''}">`;
-      html += `<div class="fr-no">${i + 1}</div>`;
-      html += `<div class="fr-rolls">${rollMarks(fr, i)}</div>`;
-      html += `<div class="fr-score">${fr.score != null ? fr.score : ''}</div>`;
-      html += `</div>`;
+      if (cur) PX.R(c, x + 1, 0, w - 1, CH, '#ffe9a3');
+      PX.R(c, x, 0, 1, CH, '#9c7f63');
+      PX.R(c, x + 1, 6, w - 1, 1, '#c8ae86');
+      PX.textC(c, String(i + 1), x + w / 2 + 1, 1, '#9c7f63', 3);
+      const marks = rollMarks(fr, i), n = i === 9 ? 3 : 2, mw = 7;
+      const x0 = x + w - n * mw - 1;
+      for (let j = 0; j < n; j++) {
+        PX.R(c, x0 + j * mw, 7, 1, 9, '#c8ae86');
+        const m = marks[j];
+        if (m) PX.textC(c, m, x0 + j * mw + 4, 8, m === 'X' ? '#d1383e' : m === '/' ? '#2a55bd' : '#1c1432', 5);
+      }
+      PX.R(c, x0, 15, n * mw + 1, 1, '#c8ae86');
+      if (fr.score != null) PX.textC(c, String(fr.score), x + w / 2 + 1, 17, '#1c1432', 3);
     }
-    el.sheet.innerHTML = html;
+    PX.R(c, W - 1, 0, 1, CH, '#9c7f63');
     if (el.total) el.total.textContent = gameTotal();
   }
   function rollMarks(fr, frameIdx) {
-    const cells = [];
-    const max = frameIdx === 9 ? 3 : 2;
+    const out = [], max = frameIdx === 9 ? 3 : 2;
     for (let j = 0; j < max; j++) {
       const v = fr.rolls[j];
-      if (v == null) { cells.push('<span class="rc"></span>'); continue; }
+      if (v == null) { out.push(''); continue; }
       const prev = j > 0 ? fr.rolls[j - 1] : null;
-      let m;
-      if (v === 10) m = 'X';
-      else if (prev != null && prev !== 10 && prev + v === 10) m = '/';
-      else if (v === 0) m = '–';
-      else m = String(v);
-      cells.push(`<span class="rc">${m}</span>`);
+      if (v === 10) out.push('X');
+      else if (prev != null && prev !== 10 && prev + v === 10) out.push('/');
+      else if (v === 0) out.push('-');
+      else out.push(String(v));
     }
-    return cells.join('');
+    return out;
+  }
+
+  // ---------- faces in the head-to-head panel ----------
+  function face(cv, id, mood) {
+    if (!cv || !window.Chars) return;
+    const g = cv.getContext('2d'); g.clearRect(0, 0, 48, 48);
+    g.drawImage(Chars.portrait(id, mood || 'neutral'), 0, 0);
+  }
+  let moodT = null;
+  function youMood(mood, ms) {
+    face(el.faceYou, 'you', mood);
+    clearTimeout(moodT);
+    if (ms) moodT = setTimeout(() => face(el.faceYou, 'you', 'neutral'), ms);
   }
 
   // ---------- toast ----------
   let toastTimer = null;
-  function toast(msg, ms = 1400) {
+  function toast(msg, ms = 1400, cls) {
     if (!el.toast) return;
     el.toast.textContent = msg;
+    el.toast.className = 'callout hidden' + (cls ? ' ' + cls : '');
+    void el.toast.offsetWidth;
     el.toast.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.toast.classList.add('hidden'), ms);
@@ -162,7 +195,7 @@
     el.vAim.textContent = a === 0 ? 'center' : (a < 0 ? 'L' + (-a) : 'R' + a);
     el.vPower.textContent = Math.round(G.power * 100);
     const c = Math.round(G.curve * 100);
-    el.vCurve.textContent = c === 0 ? 'straight' : (c < 0 ? '◀ ' + (-c) : c + ' ▶');
+    el.vCurve.textContent = c === 0 ? 'straight' : (c < 0 ? 'L' + (-c) : 'R' + c);
     el.vSpin.textContent = Math.round(G.spin * 100);
   }
   function updatePreview() {
@@ -192,36 +225,35 @@
     const inSetup = (p === 'setup');
     el.setup.classList.toggle('hidden', !inSetup);
     el.btnThrow.disabled = !inSetup;
-    if (inSetup) el.phaseHint.textContent = 'Dial in your shot — the blue line shows where it goes. Then THROW.';
-    else if (p === 'rolling') el.phaseHint.textContent = '…';
+    el.phaseHint.classList.toggle('hidden', !inSetup || G.frame > 0 || G.ball > 1);
+    if (inSetup) el.phaseHint.textContent = 'Set your shot. The line on the lane shows where it goes.';
   }
 
   function updateLabels() {
-    el.frameLabel.textContent = 'Frame ' + (G.frame + 1);
+    el.frameLabel.textContent = 'Frame ' + Math.min(G.frame + 1, 10);
     el.ballLabel.textContent = 'Ball ' + G.ball;
-    const n = L && L.activeNight();
+    const n = night();
     if (!n) { el.leagueLine.textContent = 'Practice'; return; }
     // live head-to-head: opponent's game reveals frame-by-frame alongside yours
+    el.leagueLine.textContent = 'Beat ' + n.oppScore;
     if (n.oppCum && G.frame > 0) {
-      const oc = n.oppCum[Math.min(G.frame - 1, 9)];
-      el.leagueLine.textContent = `vs ${n.opp} · them: ${oc} thru ${Math.min(G.frame, 10)}`;
-    } else {
-      el.leagueLine.textContent = `Wk${n.week} vs ${n.opp} — race to the highest game!`;
-    }
+      el.oppTotal.textContent = n.oppCum[Math.min(G.frame - 1, 9)];
+    } else el.oppTotal.textContent = '0';
   }
 
   // narrate the opponent's frame after yours completes (their game was
   // pre-simulated when the night was locked in)
   function revealOppFrame(i) {
-    const n = L && L.activeNight();
+    const n = night();
     if (!n || !n.oppFrames || i < 0 || i > 9) return;
     const rolls = n.oppFrames[i];
     const first = rolls[0] || 0;
-    let msg;
-    if (first === 10) msg = `${n.opp} roll a STRIKE 😤`;
-    else if (first + (rolls[1] || 0) === 10) msg = `${n.opp} pick up the spare`;
-    else msg = `${n.opp} knock down ${first + (rolls[1] || 0)}`;
-    setTimeout(() => toast(msg, 1300), 500);
+    let msg, mood = 'neutral';
+    if (first === 10) { msg = `${n.opp}: strike`; mood = 'smug'; }
+    else if (first + (rolls[1] || 0) === 10) { msg = `${n.opp}: spare`; mood = 'smile'; }
+    else { msg = `${n.opp}: ${first + (rolls[1] || 0)} pins`; mood = first + (rolls[1] || 0) <= 6 ? 'angry' : 'neutral'; }
+    const r = RIVAL();
+    setTimeout(() => { toast(msg, 1300, 'opp'); if (r) face(el.faceOpp, r, mood); if (n.oppCum) el.oppTotal.textContent = n.oppCum[i]; }, 500);
   }
 
   function throwBall() {
@@ -244,16 +276,17 @@
     renderSheet();
 
     const remaining = G.standing.filter(Boolean).length;
-    if (res.gutter && downNow === 0) toast('Gutter ball 😬');
-    else if (G.ball === 1 && downNow === 10) { toast('STRIKE! 🎳', 1600); if (window.GameAudio) GameAudio.play('strike'); }
-    else if (G.ball >= 2 && remaining === 0 && !isTenthExtra()) { toast('SPARE! ✊', 1500); if (window.GameAudio) GameAudio.play('strike'); }
-    else if (downNow === 0) toast('No pins.');
-    else toast(downNow + (downNow === 1 ? ' pin' : ' pins'));
+    if (res.gutter && downNow === 0) { toast('Gutter ball'); youMood('sad', 2200); sfx('bad'); }
+    else if (downNow === 10 && (G.ball === 1 || remaining === 0 && fresh10())) { toast('STRIKE!', 1600, 'big'); youMood('happy', 2600); sfx('strike'); }
+    else if (G.ball >= 2 && remaining === 0) { toast('SPARE!', 1500, 'big'); youMood('smile', 2400); sfx('strike'); }
+    else if (downNow === 0) { toast('No pins'); youMood('sad', 1800); }
+    else { toast(downNow + (downNow === 1 ? ' pin' : ' pins')); if (downNow >= 8) youMood('smile', 1600); }
 
     setTimeout(advanceAfterRoll, 1200);
   }
 
-  function isTenthExtra() { return G.frame === 9 && G.ball >= 2; }
+  // in the 10th, a ball thrown at a fresh rack that takes all ten is a strike too
+  function fresh10() { const r = G.frames[G.frame].rolls; return G.frame === 9 && r.length >= 2 && (r[r.length - 2] === 10 || (r.length === 3 && r[0] + r[1] === 10)); }
 
   function advanceAfterRoll() {
     const fr = G.frames[G.frame];
@@ -294,25 +327,32 @@
 
   function endGame() {
     G.phase = 'gameover';
-    el.setup.classList.add('hidden');
+    el.setup.classList.add('hidden'); el.phaseHint.classList.add('hidden');
     const total = gameTotal();
+    const row = (a, b) => `<div class="res-line"><span>${a}</span><b>${b}</b></div>`;
 
     // a league night? record it against this week's opponent and advance the season
-    if (L && L.activeNight()) {
+    if (night()) {
+      const rival = RIVAL();
       const r = L.recordNight(total);
-      el.resultTitle.textContent = r.win ? 'WIN! 🏆' : 'Tough night';
+      el.resultTitle.textContent = r.win ? 'You win the night' : 'Tough night';
       el.resultBody.innerHTML =
-        `<div class="big-score">${r.you} <span class="vs">vs</span> ${r.oppScore}</div>` +
-        `<p>${r.win ? 'You beat the ' : 'Lost to the '}<b>${r.opp}</b>.</p>` +
-        `<p class="fine">${r.done ? `Season over — you finished #${r.rank}.` :
-          `League standing: #${r.rank} · 💵 $${r.money}`}</p>`;
-      // after a league night you head back to the alley (the season advances there)
+        `<div class="big-score">${r.you}<span class="vs2">VS</span><span class="them">${r.oppScore}</span></div>` +
+        row(r.win ? 'Beat the ' + r.opp : 'Lost to the ' + r.opp, (r.win ? 'Win bonus' : 'Night pay') + ' $' + r.pay) +
+        row('League standing', '#' + r.rank) + row('Cash', '$' + r.money) +
+        `<p class="res-note">${r.done ? 'That was the last night of the season.' : 'A new week starts at the alley.'}</p>`;
       el.btnAgain.classList.add('hidden');
-      el.btnHub.textContent = r.done ? 'See Final Standings' : 'Back to the Alley';
+      el.btnHub.textContent = r.done ? 'See how it ended' : 'Back to the alley';
+      youMood(r.win ? 'happy' : 'sad'); if (rival) face(el.faceOpp, rival, r.win ? 'angry' : 'smug');
+      sfx(r.win ? 'fanfare' : 'lose');
     } else {
-      el.resultTitle.textContent = 'Practice Game';
-      el.resultBody.innerHTML = `<div class="big-score">${total}</div><p>Nice rolling.</p>`;
+      el.resultTitle.textContent = 'Practice game';
+      el.resultBody.innerHTML = `<div class="big-score">${total}</div>` +
+        row('Your best ever', Math.max(total, (L && L.best) || 0)) +
+        `<p class="res-note">${total >= 200 ? 'That would win most league nights.' : total >= 150 ? 'Solid game.' : 'The lanes are always open.'}</p>`;
       el.btnAgain.classList.remove('hidden');
+      el.btnHub.textContent = 'Back to the alley';
+      sfx('good');
     }
     el.results.classList.remove('hidden');
     renderSheet();
@@ -332,7 +372,16 @@
   function bindInput() {
     $('btn-play').addEventListener('click', newGame);
     el.btnAgain.addEventListener('click', newGame);
-    if (el.btnHub) el.btnHub.addEventListener('click', () => { window.location.href = 'index.html'; });
+    if (el.btnHub) el.btnHub.addEventListener('click', leave);
+    $('link-hub').addEventListener('click', leave);
+    const q = $('btn-quit');
+    if (q) {
+      q.appendChild(Icons.el('door', 1));
+      q.addEventListener('click', () => {
+        if (G.phase === 'title' || G.phase === 'gameover') { leave(); return; }
+        UI.confirm('Leave the lane?', night() ? 'This league night is not finished. Your frames so far are lost, but the match stays on the schedule.' : 'End this practice game?', 'Leave', 'Keep bowling', leave);
+      });
+    }
     el.btnThrow.addEventListener('click', throwBall);
 
     const sliderMap = [
@@ -350,11 +399,12 @@
     }
 
     window.addEventListener('keydown', (e) => {
+      if (window.UI && UI.windows) return;
       const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
       if (e.key === 'Enter' || e.key === ' ') {
         if (G.phase === 'title') newGame();
         else if (G.phase === 'gameover') {
-          if (el.btnAgain.classList.contains('hidden')) window.location.href = 'index.html';
+          if (el.btnAgain.classList.contains('hidden')) leave();
           else newGame();
         }
         else if (G.phase === 'setup') throwBall();
@@ -374,22 +424,37 @@
   // ---------- boot ----------
   function boot() {
     cacheEl();
-    Scene.init($('game'));
+    PX.uiScale(220, (dw, dh) => (dh > dw ? 200 : 300));
+    const up = (L && L.upgrades) || {};
+    Scene.init($('game'), { wax: !!up.wax, disco: !!up.disco, sign: !!up.sign });
     Scene.onSettled = onSettled;
-    Scene.onImpact = () => { if (window.GameAudio) GameAudio.play('hit'); };
+    Scene.onImpact = () => sfx('hit');
     bindInput();
     freshFrames();
     renderSheet();
     updateLabels();
     syncSliders();
     // equip the ball chosen in the Pro Shop (weight -> pin carry, hook, colour)
-    const ball = (L && L.equippedBall()) || { weight: 12, hook: 1, color: 0x1b9be0 };
+    const ball = (L && L.equippedBall()) || { name: 'House Ball', weight: 12, hook: 1, color: 0x1b9be0 };
     Scene.setBall(ball);
-    const n = L && L.activeNight();
-    const ballNote = ball ? ` · 🎳 ${ball.name} (${ball.weight} lb)` : '';
-    $('title-league').textContent = (n
-      ? `Week ${n.week} — ${L.player} vs ${n.opp} · beat ${n.oppScore} to win the night`
-      : 'Practice game — roll for a high score') + ballNote;
+    const n = night(), rival = RIVAL();
+    face(el.faceYou, 'you', 'neutral'); face($('pre-you'), 'you', 'smile');
+    if (n && rival) {
+      face(el.faceOpp, rival, 'neutral'); face($('pre-opp'), rival, 'smug');
+      el.oppName.textContent = n.opp; el.oppTotal.textContent = '0';
+      $('pre-opp-name').textContent = n.opp;
+      $('pre-title').textContent = 'Week ' + n.week + ' - League night';
+      $('title-league').innerHTML = 'Beat their <b>' + n.oppScore + '</b> to win the night.';
+    } else {
+      $('face-opp').classList.add('hidden'); $('pre-opp').parentNode.classList.add('hidden');
+      document.querySelector('.vsbig').classList.add('hidden'); $('vsx').classList.add('hidden'); $('opp-box').classList.add('hidden');
+      $('pre-title').textContent = 'Practice game';
+      $('title-league').textContent = 'No stakes. Roll for a high score.';
+    }
+    const pb = $('pre-ball');
+    pb.appendChild(Icons.el('ball', 1, '#' + ('000000' + ball.color.toString(16)).slice(-6)));
+    pb.appendChild(document.createTextNode(ball.name + ', ' + ball.weight + ' lb'));
+    if (window.UI) UI.fadeIn();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -2,14 +2,14 @@
 // Exposes a global `Scene` the game state machine (game.js) drives.
 // Requires THREE (three.min.js) and CANNON (cannon.min.js) loaded first.
 //
-// Look & feel goal: "clear, not jumbled" like Dave the Diver — crisp pixel
-// rendering (low-res buffer upscaled nearest-neighbour), distinct depth layers
-// (sharp playfield, hazy background), and RESTRAINED lighting (no heavy bloom).
+// Look: the same pixel grid and palette as the 2D alley. The scene renders to a
+// low-res buffer at the art-pixel scale, then a small post pass tone-maps it and
+// snaps it to a limited, dithered set of colours so the 3D reads as pixel art.
+// The back wall carries the same sunset murals and neon as the room you walk in.
 const Scene = (() => {
   'use strict';
 
   // ---------- tuning / dimensions (metres) ----------
-  const PIXEL = 3.0;          // bigger = chunkier pixels (the Dave-the-Diver crunch)
   // Real bowling dimensions: lane is ~60ft (18.29m) foul-line to head pin, ~41.5" wide.
   const LANE_LEN = 21.0;      // foul line (z=0) to pit (z=-LANE_LEN)
   const LANE_HW = 0.527;      // lane half-width (41.5" lane)
@@ -60,7 +60,9 @@ const Scene = (() => {
   let ballMesh, ballBody;
   let pins = [];              // { mesh, body, spot:[x,z] }
   let arrowsGroup, aimLine;
-  let cssW = 1, cssH = 1;
+  let look = { wax: false, disco: false, sign: false };   // renovations bought in the alley
+  let rt = null, postScene = null, postCam = null, postMat = null;
+  let discoLights = [], clockT = 0;
 
   // rolling state
   let rolling = false;
@@ -113,9 +115,55 @@ const Scene = (() => {
     return g;
   }
 
+  // canvas -> crisp texture
+  function pxTex(w, h, paint, repeatX) {
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    paint(cv.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(cv);
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    if (repeatX) { t.wrapS = THREE.RepeatWrapping; t.repeat.x = repeatX; }
+    return t;
+  }
+  const hasPX = () => typeof window !== 'undefined' && !!window.PX;
+  function muralTex() {                           // the sunset panels over every pin deck
+    return pxTex(48, 32, (c, w, h) => {
+      if (!hasPX()) { c.fillStyle = '#6b2f8f'; c.fillRect(0, 0, w, h); return; }
+      PX.vbands(c, 0, 0, w, h - 4, ['#3d1a52', '#6b2f8f', '#b3327a', '#e8564f', '#f49a44']);
+      PX.disc(c, 24, h - 4, 11, '#ffd13d'); PX.disc(c, 24, h - 4, 8, '#fff2a6');
+      ['#f49a44', '#e8564f', '#b3327a'].forEach((col, i) => PX.R(c, 10, h - 12 + i * 3, 29, 1, col));
+      PX.R(c, 0, h - 4, w, 4, '#120d1f'); PX.R(c, 0, h - 4, w, 1, '#3a2c66');
+      PX.R(c, 0, 0, 1, h, '#1b1335'); PX.R(c, w - 1, 0, 1, h, '#1b1335');
+    }, 7);
+  }
+  function wallTex() {                            // hall side walls with the teal / pink racing stripes
+    return pxTex(8, 64, (c, w, h) => {
+      c.fillStyle = '#221a44'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#1b1335'; c.fillRect(0, 0, w, 20);
+      c.fillStyle = '#119c96'; c.fillRect(0, 40, w, 3);
+      c.fillStyle = '#e23a8c'; c.fillRect(0, 45, w, 2);
+      c.fillStyle = '#171029'; c.fillRect(0, 58, w, 6);
+    }, 6);
+  }
+  function carpetTex() {
+    const t = pxTex(64, 64, (c, w, h) => {
+      c.fillStyle = '#261c4b'; c.fillRect(0, 0, w, h);
+      if (!hasPX()) return;
+      const r = PX.rng(11), cols = ['#3ddfcd', '#ff7ab6', '#ffd13d', '#a257d6', '#4c97f2'];
+      for (let i = 0; i < 70; i++) { c.fillStyle = PX.mix(cols[Math.floor(r() * 5)], '#261c4b', 0.5); c.fillRect(Math.floor(r() * w), Math.floor(r() * h), r() < 0.5 ? 2 : 1, 1); }
+    });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4);
+    return t;
+  }
+  function signTex(on) {
+    return pxTex(132, 22, (c) => {
+      if (!hasPX()) return;
+      PX.neon(c, 'STRIKE VALLEY', 4, 4, on ? '#ffd0ea' : '#ff7ab6', '#ff3d94', 5, 2, on);
+    });
+  }
+
   function buildLane() {
     // lane surface (warm honey wood, the bright crisp playfield layer)
-    const laneMat = new THREE.MeshStandardMaterial({ color: 0xc98b3e, roughness: 0.35, metalness: 0.05 });
+    const laneMat = new THREE.MeshStandardMaterial({ color: 0xeaa23a, roughness: look.wax ? 0.14 : 0.36, metalness: look.wax ? 0.12 : 0.05 });
     const lane = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2, 0.2, LANE_LEN + 2), laneMat);
     lane.position.set(0, -0.1, -LANE_LEN / 2 + 0.5);
     lane.receiveShadow = true;
@@ -131,7 +179,7 @@ const Scene = (() => {
     }
 
     // gutters (cool blue channels — contrast against the warm lane)
-    const gutMat = new THREE.MeshStandardMaterial({ color: 0x2c6db0, roughness: 0.4 });
+    const gutMat = new THREE.MeshStandardMaterial({ color: 0x2b2752, roughness: 0.45 });
     for (const s of [-1, 1]) {
       const gut = new THREE.Mesh(new THREE.BoxGeometry(GUTTER_W, 0.2, LANE_LEN + 2), gutMat);
       gut.position.set(s * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, -LANE_LEN / 2 + 0.5);
@@ -140,7 +188,7 @@ const Scene = (() => {
     }
 
     // approach floor behind the foul line (darker foreground framing layer)
-    const appMat = new THREE.MeshStandardMaterial({ color: 0x241a44, roughness: 0.9 });
+    const appMat = new THREE.MeshStandardMaterial({ color: 0xd0903c, roughness: 0.5 });   // the approach is wood too
     const approach = new THREE.Mesh(new THREE.BoxGeometry(6, 0.2, 5), appMat);
     approach.position.set(0, -0.11, 3.0);
     approach.receiveShadow = true;
@@ -154,25 +202,21 @@ const Scene = (() => {
 
     // pin deck + back wall (the hazy BACKGROUND layer)
     const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2 + GUTTER_W * 2, 0.2, 2.2),
-      new THREE.MeshStandardMaterial({ color: 0x232a3d, roughness: 0.7 }));
+      new THREE.MeshStandardMaterial({ color: 0x15101f, roughness: 0.8 }));
     deck.position.set(0, -0.1, -LANE_LEN - 0.4);
     deck.receiveShadow = true;
     scene.add(deck);
 
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(9, 4),
-      new THREE.MeshStandardMaterial({ color: 0x39406b, roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ color: 0x120d1f, roughness: 0.95 }));
     wall.position.set(0, 1.0, -LANE_LEN - 1.4);
     scene.add(wall);
 
     // a soft glowing masking strip above the pins (arcade marquee vibe, gentle)
-    const mask = new THREE.Mesh(new THREE.PlaneGeometry(LANE_HW * 2 + GUTTER_W * 2 + 0.4, 1.0),
-      new THREE.MeshStandardMaterial({ color: 0x2b3566, emissive: 0x3550a8, emissiveIntensity: 0.5, roughness: 1 }));
-    mask.position.set(0, 1.4, -LANE_LEN - 1.2);
-    scene.add(mask);
 
     // aiming arrows painted on the lane (real lanes have these — great clarity aid)
     arrowsGroup = new THREE.Group();
-    const arrowMat = new THREE.MeshStandardMaterial({ color: 0x6b3f17, roughness: 0.6 });
+    const arrowMat = new THREE.MeshStandardMaterial({ color: 0x7a4418, roughness: 0.6 });
     for (let i = -3; i <= 3; i++) {
       const a = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.18, 4), arrowMat);
       a.rotation.x = -Math.PI / 2;
@@ -199,30 +243,46 @@ const Scene = (() => {
   function buildRoom() {
     const ROOM_HW = 6.5;                       // room half-width
     // neighbouring lanes (slightly dimmer, beyond each gutter)
-    const dimLane = new THREE.MeshStandardMaterial({ color: 0xb5813c, roughness: 0.5 });
-    for (const s of [-1, 1]) {
-      const nx = s * (LANE_HW + GUTTER_W + 0.05 + LANE_HW + 0.55);
+    const dimLane = new THREE.MeshStandardMaterial({ color: 0xd9953a, roughness: 0.45 });
+    const dimGut = new THREE.MeshStandardMaterial({ color: 0x211d42, roughness: 0.6 });
+    const pinMatV = new THREE.MeshStandardMaterial({ color: 0xe6e4da, roughness: 0.5 });
+    const pitch = LANE_HW * 2 + GUTTER_W * 2 + 0.16;
+    for (const s of [-1, 1]) for (let k = 1; k <= 2; k++) {
+      const nx = s * k * pitch;
       const lane = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2, 0.2, LANE_LEN + 2), dimLane);
-      lane.position.set(nx, -0.12, -LANE_LEN / 2 + 0.5);
+      lane.position.set(nx, -0.105, -LANE_LEN / 2 + 0.5);
       lane.receiveShadow = true;
       scene.add(lane);
-      // a rack of pins on each neighbour lane (set dressing)
-      const pinMatV = new THREE.MeshStandardMaterial({ color: 0xd9d9d2, roughness: 0.5 });
-      for (let p = 0; p < 4; p++) {
-        const pin = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.2, 4, 8), pinMatV);
-        pin.position.set(nx - 0.45 + p * 0.3, 0.24, Z_HEAD - 0.1);
+      for (const g of [-1, 1]) {
+        const gut = new THREE.Mesh(new THREE.BoxGeometry(GUTTER_W, 0.2, LANE_LEN + 2), dimGut);
+        gut.position.set(nx + g * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, -LANE_LEN / 2 + 0.5);
+        scene.add(gut);
+      }
+      // a full rack on each neighbour lane (set dressing, no physics)
+      for (const sp of PIN_SPOTS) {
+        const pin = new THREE.Mesh(pinGeometry(), pinMatV);
+        pin.position.set(nx + sp[0], 0.19, sp[1]);
         scene.add(pin);
       }
+      const nl = new THREE.PointLight(0xffe8c4, 0.35, 4);
+      nl.position.set(nx, 1.5, Z_HEAD - 0.2); scene.add(nl);
+    }
+    // divider caps between lanes (the ball-return humps)
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x3a2c66, roughness: 0.6 });
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, LANE_LEN + 2), capMat);
+      cap.position.set(s * (pitch / 2 + k * pitch), -0.04, -LANE_LEN / 2 + 0.5);
+      scene.add(cap);
     }
     // carpet flanks between approach and walls
-    const carpet = new THREE.MeshStandardMaterial({ color: 0x241a44, roughness: 0.95 });
+    const carpet = new THREE.MeshStandardMaterial({ map: carpetTex(), roughness: 0.95 });
     for (const s of [-1, 1]) {
       const c = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HW, 0.18, 6), carpet);
       c.position.set(s * (ROOM_HW / 2 + 3), -0.12, 3.0);
       scene.add(c);
     }
     // side walls + ceiling
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x2c2040, roughness: 0.95 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex(), roughness: 0.95 });
     for (const s of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(LANE_LEN + 14, 6), wallMat);
       wall.position.set(s * ROOM_HW, 2.6, -LANE_LEN / 2 + 2);
@@ -230,7 +290,7 @@ const Scene = (() => {
       scene.add(wall);
     }
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_HW * 2, LANE_LEN + 14),
-      new THREE.MeshStandardMaterial({ color: 0x191227, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ color: 0x171029, roughness: 1 }));
     ceil.rotation.x = Math.PI / 2;
     ceil.position.set(0, 4.6, -LANE_LEN / 2 + 2);
     scene.add(ceil);
@@ -246,24 +306,38 @@ const Scene = (() => {
       new THREE.MeshStandardMaterial({ color: 0x1b1430, roughness: 0.9 }));
     maskBox.position.set(0, 2.1, -LANE_LEN - 1.0);
     scene.add(maskBox);
-    for (let i = 0; i < 9; i++) {
-      const d = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xff5d9e, emissive: 0xff2d7e, emissiveIntensity: 1.6 }));
-      d.position.set(-5.2 + i * 1.3, 2.1, -LANE_LEN - 0.72);
-      scene.add(d);
-    }
+    // sunset murals across the masking units, like the ones you see from the concourse
+    const mural = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_HW * 2, 1.3),
+      new THREE.MeshBasicMaterial({ map: muralTex(), fog: false, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5) }));
+    mural.position.set(0, 2.1, -LANE_LEN - 0.74);
+    scene.add(mural);
+    // the big neon sign: dark until you pay Gus to fix it
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 1.1),
+      new THREE.MeshBasicMaterial({ map: signTex(look.sign), transparent: true, fog: false, toneMapped: false, color: new THREE.Color(1.6, 1.6, 1.6) }));
+    sign.position.set(0, 3.45, -LANE_LEN - 0.9);
+    scene.add(sign);
+    if (look.sign) { const sl = new THREE.PointLight(0xff3d94, 1.1, 16); sl.position.set(0, 3.3, -LANE_LEN + 1.5); scene.add(sl); }
     // warm glow strip just above the pins (lights the deck visually)
-    const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.3),
+    const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HW * 2, 0.08, 0.3),
       new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffdf9e, emissiveIntensity: 1.5 }));
     glowStrip.position.set(0, 1.42, -LANE_LEN - 0.7);
     scene.add(glowStrip);
+    // cosmic bowling kit: coloured lights that drift over the lanes
+    if (look.disco) {
+      [0xff3d94, 0x3ddfcd, 0xffd13d].forEach((col, i) => {
+        const l = new THREE.PointLight(col, 1.5, 9);
+        l.userData.ph = i * 2.1; scene.add(l); discoLights.push(l);
+      });
+      const mb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 1), new THREE.MeshStandardMaterial({ color: 0xd7d5e4, roughness: 0.15, metalness: 0.9, flatShading: true, emissive: 0x45435a }));
+      mb.position.set(0, 4.1, -6); scene.add(mb); discoLights.ball = mb;
+    }
 
     // foreground furniture so the approach isn't an empty slab:
     // ball-return console with spare balls…
     const console_ = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 2.0),
-      new THREE.MeshStandardMaterial({ color: 0x2b3550, roughness: 0.5 }));
+      new THREE.MeshStandardMaterial({ color: 0x6b1f2e, roughness: 0.5 }));
     console_.position.set(2.2, 0.25, 2.2); console_.castShadow = true; scene.add(console_);
-    const trackMat = new THREE.MeshStandardMaterial({ color: 0x1a2236, roughness: 0.7 });
+    const trackMat = new THREE.MeshStandardMaterial({ color: 0x1c1432, roughness: 0.7 });
     const track = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 1.6), trackMat);
     track.position.set(2.2, 0.52, 2.2); scene.add(track);
     for (let i = 0; i < 2; i++) {
@@ -273,10 +347,10 @@ const Scene = (() => {
     }
     // …and a scorer's bench on the other side
     const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.7),
-      new THREE.MeshStandardMaterial({ color: 0xb0303e, roughness: 0.6 }));
+      new THREE.MeshStandardMaterial({ color: 0xf29a4a, roughness: 0.6 }));
     bench.position.set(-2.6, 0.25, 2.6); bench.castShadow = true; scene.add(bench);
     const benchBack = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.6, 0.12),
-      new THREE.MeshStandardMaterial({ color: 0x8e2532, roughness: 0.6 }));
+      new THREE.MeshStandardMaterial({ color: 0x119c96, roughness: 0.6 }));
     benchBack.position.set(-2.6, 0.8, 2.92); scene.add(benchBack);
   }
 
@@ -660,23 +734,69 @@ const Scene = (() => {
     syncMeshes();
     updateBursts(dt);
     updateCamera(dt);
-    renderer.render(scene, camera);
+    clockT += dt;
+    for (const l of discoLights) {
+      const a = clockT * 0.7 + l.userData.ph;
+      l.position.set(Math.sin(a) * 2.6, 1.7, -9 + Math.cos(a * 0.8) * 8);
+    }
+    if (discoLights.ball) discoLights.ball.rotation.y = clockT * 0.6;
+    if (rt) {
+      renderer.setRenderTarget(rt); renderer.render(scene, camera);
+      renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+    } else renderer.render(scene, camera);
+  }
+
+  // tone-map, then snap to a small dithered set of colours (the pixel-art pass)
+  function setupPost() {
+    try {
+      const gl = renderer.getContext();
+      const float = renderer.capabilities.isWebGL2 && !!gl.getExtension('EXT_color_buffer_float');
+      rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: float ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: true });
+      postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      postMat = new THREE.ShaderMaterial({
+        uniforms: { tMap: { value: rt.texture }, uLevels: { value: 9.0 }, uExposure: { value: 1.9 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: [
+          'precision highp float;',
+          'uniform sampler2D tMap; uniform float uLevels; uniform float uExposure; varying vec2 vUv;',
+          'float b2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }',
+          'float b4(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }',
+          'void main(){',
+          '  vec3 c = 1.0 - exp(-texture2D(tMap, vUv).rgb * uExposure);',   // soft shoulder; colours stay as authored
+          '  c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.3);',
+          '  float d = b4(gl_FragCoord.xy) - 0.5;',
+          '  c = floor(c * uLevels + 0.5 + d * 0.85) / uLevels;',
+          '  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);',
+          '}'].join('\n'),
+        depthTest: false, depthWrite: false, toneMapped: false,
+      });
+      postScene = new THREE.Scene();
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat); quad.frustumCulled = false;
+      postScene.add(quad);
+    } catch (e) { rt = null; }
   }
 
   // ---------- setup ----------
+  // Same integer art-pixel scale as the 2D screens (see PX.stage), one step
+  // finer so distant pins keep their shape.
   function resize() {
-    cssW = canvas.clientWidth || window.innerWidth;
-    cssH = canvas.clientHeight || window.innerHeight;
-    const lowW = Math.max(160, Math.round(cssW / PIXEL));
-    const lowH = Math.max(120, Math.round(cssH / PIXEL));
+    const dpr = window.devicePixelRatio || 1;
+    const dw = Math.round(window.innerWidth * dpr), dh = Math.round(window.innerHeight * dpr);
+    let s = Math.max(1, Math.round(dh / 220));
+    while (s > 1 && dw / s < (dh > dw ? 200 : 300)) s--;
+    if (s > 2) s--;
+    const lowW = Math.ceil(dw / s), lowH = Math.ceil(dh / s);
     renderer.setPixelRatio(1);
     renderer.setSize(lowW, lowH, false);   // low-res buffer; CSS upscales (pixelated)
-    camera.aspect = cssW / cssH;
+    canvas.style.width = (lowW * s / dpr) + 'px'; canvas.style.height = (lowH * s / dpr) + 'px';
+    if (rt) rt.setSize(lowW, lowH);
+    camera.aspect = lowW / lowH;
     camera.updateProjectionMatrix();
   }
 
-  function init(canvasEl) {
+  function init(canvasEl, opts) {
     canvas = canvasEl;
+    look = Object.assign(look, opts || {});
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -685,20 +805,20 @@ const Scene = (() => {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x141a30);
-    scene.fog = new THREE.Fog(0x1b2342, 10, LANE_LEN + 6); // hazy far layer
+    scene.background = new THREE.Color(0x120d1f);
+    scene.fog = new THREE.Fog(0x1b1335, 12, LANE_LEN + 12); // hazy far layer
 
     camera = new THREE.PerspectiveCamera(50, 1, 0.1, 80);
     camera.position.copy(camHome);
     camera.lookAt(camLookHome);
 
     // restrained lighting: soft fill + one warm key with gentle shadows
-    scene.add(new THREE.HemisphereLight(0xd0dcff, 0x2a2240, 0.95));
+    scene.add(new THREE.HemisphereLight(0xe0d4e8, 0x2a1f4d, 0.4));
     // pin-deck spotlight so you can SEE what you're aiming at
-    const deckLight = new THREE.PointLight(0xffe8c4, 1.1, 9);
+    const deckLight = new THREE.PointLight(0xffe8c4, 1.1, 8);
     deckLight.position.set(0, 1.8, Z_HEAD - 0.4);
     scene.add(deckLight);
-    const key = new THREE.DirectionalLight(0xfff0d6, 1.05);
+    const key = new THREE.DirectionalLight(0xffe6c0, 0.8);
     key.position.set(2.5, 6, 2);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -707,9 +827,13 @@ const Scene = (() => {
     key.shadow.camera.top = 4; key.shadow.camera.bottom = -20;
     key.shadow.bias = -0.0006;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x6f8cff, 0.4);
+    const rim = new THREE.DirectionalLight(0x6f8cff, 0.18);
     rim.position.set(-3, 4, -8);
     scene.add(rim);
+    // neon spill from the room: pink from the left, teal from the right
+    const pinkL = new THREE.PointLight(0xff3d94, 0.45, 14); pinkL.position.set(-5, 2.4, -6); scene.add(pinkL);
+    const tealL = new THREE.PointLight(0x3ddfcd, 0.4, 14); tealL.position.set(5, 2.4, -13); scene.add(tealL);
+    setupPost();
 
     buildLane();
     buildPhysics();

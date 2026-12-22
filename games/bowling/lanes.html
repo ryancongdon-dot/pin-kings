@@ -5,86 +5,100 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#141a30" />
-  <title>Pin Kings — Lanes 🎳</title>
+  <meta name="theme-color" content="#170f2b" />
+  <title>Pin Kings - The Lanes</title>
+  <link rel="stylesheet" href="px/ui.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="app">
-    <!-- crisp pixelated 3D lane -->
-    <canvas id="game"></canvas>
+  <!-- low-res 3D lane, snapped to the pixel-art palette -->
+  <canvas id="game"></canvas>
 
-    <!-- TOP: frame/ball/matchup, scoresheet, score -->
-    <div class="topbar">
-      <div class="panel">
-        <div id="frame-label" class="big">Frame 1</div>
-        <div id="ball-label" class="sub">Ball 1</div>
-        <div id="league-line" class="league">Practice</div>
+  <!-- TOP: head-to-head, scoresheet, frame -->
+  <div class="topbar">
+    <div class="px-panel dark vs">
+      <canvas id="face-you" class="face" width="48" height="48"></canvas>
+      <div class="who"><span class="nm">Pin Kings</span><span id="total" class="pts">0</span></div>
+      <div class="vsx" id="vsx">VS</div>
+      <div class="who r" id="opp-box"><span class="nm" id="opp-name">Practice</span><span id="opp-total" class="pts">-</span></div>
+      <canvas id="face-opp" class="face" width="48" height="48"></canvas>
+    </div>
+    <div class="px-panel cream sheet"><canvas id="scoresheet"></canvas></div>
+    <button class="px-btn icon ghost" id="btn-quit" aria-label="Leave the lane"></button>
+  </div>
+  <div class="px-chip frame"><span id="frame-label" class="fl">Frame 1</span><span id="ball-label" class="bl">Ball 1</span><span id="league-line" class="ll"></span></div>
+
+  <!-- BOTTOM: shot setup -->
+  <div id="phase-hint" class="hint px-chip hidden"></div>
+  <div id="setup" class="setup px-panel hidden">
+    <div class="sliders">
+      <div class="srow">
+        <span class="sname">Aim</span>
+        <input id="s-aim" class="slider" type="range" min="-100" max="100" step="1" value="0" aria-label="Aim" />
+        <span id="v-aim" class="sval">center</span>
       </div>
-      <div id="scoresheet" class="scoresheet"></div>
-      <div class="panel score">
-        <div class="sub">SCORE</div>
-        <div id="total" class="big">0</div>
+      <div class="srow">
+        <span class="sname">Power</span>
+        <input id="s-power" class="slider" type="range" min="0" max="100" step="1" value="70" aria-label="Power" />
+        <span id="v-power" class="sval">70</span>
+      </div>
+      <div class="srow">
+        <span class="sname">Curve</span>
+        <input id="s-curve" class="slider bidir" type="range" min="-100" max="100" step="1" value="0" aria-label="Curve" />
+        <span id="v-curve" class="sval">straight</span>
+      </div>
+      <div class="srow">
+        <span class="sname">Spin</span>
+        <input id="s-spin" class="slider" type="range" min="0" max="100" step="1" value="40" aria-label="Spin" />
+        <span id="v-spin" class="sval">40</span>
       </div>
     </div>
+    <button id="btn-throw" class="px-btn big throw">Throw</button>
+  </div>
 
-    <!-- BOTTOM: shot setup -->
-    <div id="phase-hint" class="hint">Press PLAY</div>
-    <div id="setup" class="setup hidden">
-      <div class="sliders">
-        <div class="srow">
-          <span class="sname">AIM</span>
-          <input id="s-aim" class="slider" type="range" min="-100" max="100" step="1" value="0" aria-label="Aim" />
-          <span id="v-aim" class="sval">center</span>
+  <div id="toast" class="callout hidden"></div>
+
+  <!-- pre-match card -->
+  <div id="overlay-title" class="px-modal">
+    <div class="px-win px-panel narrow">
+      <div class="px-win-head"><div class="px-title" id="pre-title">League night</div></div>
+      <div class="px-win-body">
+        <div class="versus">
+          <div class="side"><canvas id="pre-you" class="face big" width="48" height="48"></canvas><div class="nm">Pin Kings</div></div>
+          <div class="vsbig">VS</div>
+          <div class="side"><canvas id="pre-opp" class="face big" width="48" height="48"></canvas><div class="nm" id="pre-opp-name">Practice</div></div>
         </div>
-        <div class="srow">
-          <span class="sname">POWER</span>
-          <input id="s-power" class="slider" type="range" min="0" max="100" step="1" value="70" aria-label="Power" />
-          <span id="v-power" class="sval">70</span>
-        </div>
-        <div class="srow">
-          <span class="sname">CURVE</span>
-          <input id="s-curve" class="slider bidir" type="range" min="-100" max="100" step="1" value="0" aria-label="Curve" />
-          <span id="v-curve" class="sval">straight</span>
-        </div>
-        <div class="srow">
-          <span class="sname">SPIN</span>
-          <input id="s-spin" class="slider" type="range" min="0" max="100" step="1" value="40" aria-label="Spin" />
-          <span id="v-spin" class="sval">40</span>
-        </div>
+        <div id="title-league" class="pre-line"></div>
+        <div id="pre-ball" class="pre-ball"></div>
       </div>
-      <button id="btn-throw" class="throw">THROW</button>
-    </div>
-
-    <div id="toast" class="toast hidden"></div>
-
-    <!-- pre-match / title overlay -->
-    <div id="overlay-title" class="overlay">
-      <div class="card">
-        <h1>PIN<span>KINGS</span></h1>
-        <p>Dial in your <b>aim</b>, <b>power</b>, <b>curve</b> and <b>spin</b> —
-           the blue line shows your shot — then bring the hook home. 🎳</p>
-        <div id="title-league" class="title-league"></div>
-        <button id="btn-play" class="primary">PLAY</button>
-        <div><a id="link-hub" class="link" href="index.html">← Back to the Alley</a></div>
+      <div class="px-win-foot">
+        <button id="btn-play" class="px-btn big">Bowl</button>
+        <button id="link-hub" class="px-btn ghost">Back to the alley</button>
       </div>
     </div>
+  </div>
 
-    <!-- results overlay -->
-    <div id="overlay-results" class="overlay hidden">
-      <div class="card">
-        <h2 id="result-title">League Night</h2>
-        <div id="result-body"></div>
-        <button id="btn-again" class="primary">Play Again</button>
-        <button id="btn-hub" class="primary ghost">Back to the Alley</button>
+  <!-- results -->
+  <div id="overlay-results" class="px-modal hidden">
+    <div class="px-win px-panel narrow">
+      <div class="px-win-head"><div class="px-title" id="result-title">League night</div></div>
+      <div class="px-win-body" id="result-body"></div>
+      <div class="px-win-foot">
+        <button id="btn-again" class="px-btn">Play again</button>
+        <button id="btn-hub" class="px-btn">Back to the alley</button>
       </div>
     </div>
   </div>
 
   <script src="vendor/three.min.js"></script>
   <script src="vendor/cannon.min.js"></script>
-  <script src="league.js"></script>
+  <script src="px/px.js"></script>
+  <script src="px/chars.js"></script>
+  <script src="px/icons.js"></script>
   <script src="audio.js"></script>
+  <script src="px/ui.js"></script>
+  <script src="league.js"></script>
+  <script src="story.js"></script>
   <script src="scene3d.js"></script>
   <script src="game.js"></script>
 </body>
