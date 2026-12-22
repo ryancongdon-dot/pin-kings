@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" /><title>World preview</title>
+<style>html,body{margin:0;background:#000}canvas{image-rendering:pixelated;display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script src="px.js"></script><script src="chars.js"></script><script src="world.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const Z = +(q.get('z') || 2), X0 = +(q.get('x') || 0), VW = +(q.get('w') || World.W), slot = +(q.get('slot') || 2);
+  const up = {}; (q.get('up') || '').split(',').filter(Boolean).forEach((k) => up[k] = true);
+  const w = World.build({ upgrades: up, slot, champion: q.get('champ') === '1' });
+  const src = document.createElement('canvas'); src.width = VW; src.height = World.H;
+  const ctx = src.getContext('2d');
+  ctx.translate(-X0, 0);
+  ctx.drawImage(w.base, 0, 0);
+  const t = +(q.get('t') || 1000);
+  for (const a of w.anims) a(ctx, t);
+  // characters + props, depth sorted
+  const tmp = document.createElement('canvas'); tmp.width = 32; tmp.height = 48; const tx = tmp.getContext('2d');
+  const drawC = (id, frame, x, gy, flip, upper) => {
+    const sp = Chars.build(id);
+    tx.globalCompositeOperation = 'source-over'; tx.clearRect(0, 0, 32, 48);
+    Chars.draw(tx, sp, frame, 16, 46, flip);
+    tx.globalCompositeOperation = 'multiply'; tx.fillStyle = w.tintAt(x, upper); tx.fillRect(0, 0, 32, 48);
+    tx.globalCompositeOperation = 'destination-in'; Chars.draw(tx, sp, frame, 16, 46, flip);
+    Chars.shadow(ctx, x, gy);
+    ctx.drawImage(tmp, Math.round(x - 16), Math.round(gy - 46));
+  };
+  const list = w.props.map((p) => ({ y: p.sortY, f: () => ctx.drawImage(p.lit, p.x, p.y) }));
+  const S = World.SPOTS;
+  const add = (id, frame, x, gy, flip, upper) => list.push({ y: gy, f: () => drawC(id, frame, x, gy, flip, upper) });
+  add('gus', 0, S.gus, 201, false, true); add('rosa', 0, S.rosa, 201, false, true); add('mac', 0, S.mac, 208, false); add('sal', 0, S.sal, 201, false, true);
+  add('you', 5, 330, 217, false); add('vince', 9, 560, 221, true); add('mimi', 4, 880, 213, false); add('benny', 0, 1080, 220, false);
+  add(Chars.randomSpec(3), 10, World.lanes.lpx(World.lanes.laneCx(2), 190), 191, false, true);
+  add(Chars.randomSpec(9), 10, World.lanes.lpx(World.lanes.laneCx(5), 190), 191, false, true);
+  list.sort((a, b) => a.y - b.y).forEach((o) => o.f());
+  ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(w.glowMap, 0, 0);
+  for (const g of w.glowsDyn) g(ctx, t);
+  ctx.globalCompositeOperation = 'source-over';
+  const c = document.getElementById('c'); c.width = VW * Z; c.height = World.H * Z;
+  const o = c.getContext('2d'); o.imageSmoothingEnabled = false; o.drawImage(src, 0, 0, c.width, c.height);
+</script></body></html>

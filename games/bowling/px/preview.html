@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Strike Valley Lanes — art preview</title>
+<style>
+  html, body { margin: 0; background: #1c1432; color: #f7edd6; font: 14px system-ui, sans-serif; }
+  canvas { image-rendering: pixelated; display: block; }
+  h2 { margin: 12px 16px 6px; font-size: 14px; letter-spacing: 1px; color: #ffd13d; }
+</style>
+</head>
+<body>
+<h2>CAST — every frame (idle, blink, walk x6, stand, back) and portrait moods</h2>
+<canvas id="c"></canvas>
+<script src="px.js"></script>
+<script src="chars.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const Z = +(q.get('z') || 3);
+  const ids = (q.get('ids') || Object.keys(Chars.SPEC).join(',')).split(',');
+  const extra = +(q.get('rnd') || 0);
+  const rows = ids.length + extra;
+  const moods = ['neutral', 'smile', 'happy', 'smug', 'angry', 'sad', 'wow'];
+  const W = Chars.FRAMES.count * 32 + 12 + moods.length * 50, H = rows * 52;
+  const src = document.createElement('canvas'); src.width = W; src.height = H;
+  const ctx = src.getContext('2d');
+  ctx.fillStyle = '#3a2c66'; ctx.fillRect(0, 0, W, H);
+  let r = 0;
+  const row = (sp, id) => {
+    const y = r * 52;
+    ctx.fillStyle = r % 2 ? '#3a2c66' : '#45377a'; ctx.fillRect(0, y, W, 52);
+    for (let f = 0; f < Chars.FRAMES.count; f++) { Chars.shadow(ctx, f * 32 + 16, y + 48); Chars.draw(ctx, sp, f, f * 32 + 16, y + 48, false); }
+    if (id) moods.forEach((m, i) => ctx.drawImage(Chars.portrait(id, m), Chars.FRAMES.count * 32 + 12 + i * 50, y + 2));
+    r++;
+  };
+  ids.forEach((id) => row(Chars.build(id), id));
+  for (let i = 0; i < extra; i++) row(Chars.build(Chars.randomSpec(i + 1)), null);
+  const c = document.getElementById('c'); c.width = W * Z; c.height = H * Z;
+  const o = c.getContext('2d'); o.imageSmoothingEnabled = false; o.drawImage(src, 0, 0, W * Z, H * Z);
+  window.__ready = true;
+</script>
+</body>
+</html>
