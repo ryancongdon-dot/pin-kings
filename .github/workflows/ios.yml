@@ -17,7 +17,7 @@ name: iOS app
 on:
   push:
     branches: ['claude/lucid-rubin-466u6a', 'main']
-    paths: ['pinkings-ios/**', '.github/workflows/ios.yml']
+    paths: ['pinkings-ios/**', 'games/bowling/**', '.github/workflows/ios.yml']
     tags: ['ios-*']
   workflow_dispatch:
     inputs:
@@ -58,6 +58,13 @@ jobs:
         run: |
           APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
           test -f "$APP/public/index.html" && test -f "$APP/public/scene3d.js"
+          # every script and stylesheet the pages ask for must have been bundled
+          cd "$APP/public"
+          for page in index.html lanes.html pizza.html arcade.html; do
+            for f in $(grep -o 'src="[^"]*\.js"' "$page" | cut -d'"' -f2) $(grep -o 'href="[^"]*\.css"' "$page" | cut -d'"' -f2); do
+              test -f "$f" || { echo "::error::$page needs $f, which is not in the app. Add it to pinkings-ios/scripts/build-www.mjs."; exit 1; }
+            done
+          done
           du -sh "$APP"
 
   testflight:
