@@ -1,2 +1,4 @@
 node_modules/
 www/
+# recreated by "cap sync"; a dangling link breaks the GitHub Pages build
+ios/App/CapApp-SPM/symlinks/
