@@ -5,7 +5,7 @@ const Journal = (() => {
   'use strict';
   const L = window.League, S = window.Story;
   const h = UI.h;
-  const TABS = [['story', 'Story', 'book'], ['quests', 'Quests', 'star'], ['people', 'People', 'chat'], ['stuff', 'Collection', 'trophy'], ['records', 'Records', 'cal']];
+  const TABS = [['story', 'Story', 'book'], ['quests', 'Quests', 'star'], ['people', 'People', 'chat'], ['stuff', 'Collection', 'trophy'], ['records', 'Records', 'cal'], ['awards', 'Awards', 'trophy']];
   let tab = 'story';
 
   // a copy of a portrait, optionally blacked out for people you have not met
@@ -177,7 +177,7 @@ const Journal = (() => {
     el.appendChild(two);
   }
 
-  const PAGES = { story, quests, people, stuff, records };
+  const PAGES = { story, quests, people, stuff, records, awards: (el) => Ach.page(el) };
   function open(t) {
     if (t && PAGES[t]) tab = t;
     UI.hideToast();
