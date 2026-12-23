@@ -267,9 +267,9 @@ const Story = (() => {
         line('gus', 'Help me fill it, kid. One piece at a time.', 'smile'),
       ],
       steps: [
-        { text: 'Win a league night', prog: () => [Math.min(1, L.wins), 1], reward: '$25 and a pin for the shelf', give: () => { L.addMoney(25); L.addItem('trophy:pin'); },
-          done: [line('gus', 'Your first win. I pulled the head pin off your lane and wrote the date on it. Goes right here.', 'happy')] },
-        { text: 'Bowl 170 or better on league night', prog: () => [Math.min(170, L.best || 0), 170], reward: '$50 and a framed score sheet', give: () => { L.addMoney(50); L.addItem('trophy:plaque'); },
+        { text: 'Win a league night', prog: () => [Math.min(1, L.qs('gus', 'wins')), 1], reward: '$25 and a pin for the shelf', give: () => { L.addMoney(25); L.addItem('trophy:pin'); },
+          done: [line('gus', 'There it is. A win. I pulled the head pin off your lane and wrote the date on it. Goes right here.', 'happy')] },
+        { text: 'Bowl 170 or better on league night', prog: () => [Math.min(170, L.qs('gus', 'lgBest')), 170], reward: '$50 and a framed score sheet', give: () => { L.addMoney(50); L.addItem('trophy:plaque'); },
           done: [line('gus', "One-seventy! I framed the score sheet. Don't tell Rosa I used her good frame.", 'happy')] },
         { text: 'Win the league title', prog: () => [Math.min(1, L.titles), 1], reward: "Gus's lucky towel: +$10 on every league win", give: () => { L.setPerk('towel'); L.addItem('trophy:towel'); },
           done: [line('gus', "The cup's home. Look at that shelf.", 'happy'), line('gus', 'Here. My lucky towel. Thirty years in my back pocket. Yours now. Do not wash it.', 'smile')] },
@@ -280,11 +280,11 @@ const Story = (() => {
         line('rosa', "I remember them. But nothing goes on my menu until somebody can make it right. Show me you can work, and we bring them back one at a time.", 'smile'),
       ],
       steps: [
-        { text: 'Work a pizza shift', prog: () => [Math.min(1, L.jobs.pizza || 0), 1], reward: 'Basil goes on the menu', give: () => L.setPerk('basil'),
+        { text: 'Work a pizza shift', prog: () => [Math.min(1, L.qs('rosa', 'shift_pizza')), 1], reward: 'Basil goes on the menu', give: () => L.setPerk('basil'),
           done: [line('rosa', 'You kept up! Okay. Card number one: fresh basil. From my own window box. Do not drown it.', 'happy')] },
-        { text: 'Serve 6 perfect pizzas', prog: () => [Math.min(6, st('perfect')), 6], reward: 'The Daily Special: one pie pays double each shift', give: () => L.setPerk('special'),
+        { text: 'Serve 6 perfect pizzas', prog: () => [Math.min(6, L.qs('rosa', 'perfect')), 6], reward: 'The Daily Special: one pie pays double each shift', give: () => L.setPerk('special'),
           done: [line('rosa', 'Six golden pies. Nonna would pinch your cheek.', 'happy'), line('rosa', "Card two isn't a topping, it's a trick. The Daily Special. One pie on the chalkboard each night. Bake it right and it pays double.", 'smile')] },
-        { text: 'Take home $70 or more from one pizza shift', prog: () => [Math.min(70, st('bestPizza')), 70], reward: 'Pineapple goes on the menu, and tips go up', give: () => { L.setPerk('pine'); L.setPerk('tips'); },
+        { text: 'Take home $70 or more from one pizza shift', prog: () => [Math.min(70, L.qs('rosa', 'bestPizza')), 70], reward: 'Pineapple goes on the menu, and tips go up', give: () => { L.setPerk('pine'); L.setPerk('tips'); },
           done: [line('rosa', 'Seventy dollars in one rush! Fine. FINE. The last card. Mimi has begged me for this for two years.', 'wow'), line('rosa', 'Pineapple. I said I would never. Nonna did it in secret. Do not look at me like that.', 'sad')] },
       ] },
     { id: 'mac', who: 'mac', title: 'The Claw', blurb: 'The claw machine has not paid out since 2011. Mac wants it running again, for reasons he will not fully explain.',
@@ -293,11 +293,11 @@ const Story = (() => {
         line('mac', "Motor's fine. Drive belt snapped in 2011 and nobody makes them anymore. Work a shift with me and I'll show you where everything lives."),
       ],
       steps: [
-        { text: 'Work a repair shift', prog: () => [Math.min(1, L.jobs.repair || 0), 1], reward: 'A lead on the missing part',
+        { text: 'Work a repair shift', prog: () => [Math.min(1, L.qs('mac', 'shift_repair')), 1], reward: 'A lead on the missing part',
           done: [line('mac', 'Okay, you know a fuse from a french fry.', 'smile'), line('mac', "Here's the thing. Sal has a drawer of old drill belts in the pro shop. One might fit. She won't sell it to ME. We have history.", 'sad')] },
         { text: 'Buy the old drive belt from Sal', prog: () => [L.perk('belt') ? 1 : 0, 1], reward: 'One step closer',
           done: [line('mac', 'She actually sold you one? Huh. Fits like it was made for it.', 'wow'), line('mac', 'Last thing I need near that gearbox is slow hands. Fix five cabinets in one shift and we open her up.', 'smile')] },
-        { text: 'Fix 5 cabinets in one repair shift', prog: () => [Math.min(5, st('bestCabs')), 5], reward: 'The claw machine works: $5 a try', give: () => L.setPerk('claw'),
+        { text: 'Fix 5 cabinets in one repair shift', prog: () => [Math.min(5, L.qs('mac', 'bestCabs')), 5], reward: 'The claw machine works: $5 a try', give: () => L.setPerk('claw'),
           done: [line('mac', 'Five in a shift. All right. Hold the flashlight.', 'smile'), note('Something inside the claw machine goes clunk. Then it starts to hum.'), line('mac', 'She LIVES. Five bucks a try, house rules. And if you win the octopus, I want visitation.', 'happy')] },
         { text: 'Win all 8 prizes from the claw machine', prog: () => [L.itemsOf('plush').length, 8], reward: '$100 and the Golden Claw', give: () => { L.addMoney(100); L.addItem('trophy:claw'); },
           done: [line('mac', 'All eight. Even the crown. I have been feeding that machine since 1989 and never got the crown.', 'wow'), line('mac', 'Take this. Found it in the gearbox. Spray-painted it gold myself.', 'happy')] },
@@ -308,12 +308,14 @@ const Story = (() => {
         line('sal', 'Show me a turkey on league night. Three strikes in a row. Then I will tell you about the best game I ever threw.'),
       ],
       steps: [
-        { text: 'Throw a turkey on league night (3 strikes in a row)', prog: () => [Math.min(1, st('turkeys')), 1], reward: '$40', give: () => L.addMoney(40),
+        { text: 'Throw a turkey on league night (3 strikes in a row)', prog: () => [Math.min(1, L.qs('sal', 'turkeys')), 1], reward: '$40', give: () => L.addMoney(40),
           done: [line('sal', 'A turkey. So you CAN commit.', 'smile'), line('sal', '1991. Regional final. Lane four, right out there. Eleven strikes in a row. The whole building went quiet for the twelfth.', 'neutral'),
-            line('sal', 'Solid hit. Nine fell. The ten pin stood there, wobbling. 289. I never bowled league again. Opened the shop that spring.', 'sad')] },
-        { text: 'Throw 5 strikes in one league game', prog: () => [Math.min(5, st('maxStrikes')), 5], reward: '$60', give: () => L.addMoney(60),
-          done: [line('sal', 'Five in a game. You know what that means? You are good enough to choke now. Welcome to the club.', 'smug')] },
-        { text: 'Bowl 200 or better on league night', prog: () => [Math.min(200, L.best || 0), 200], reward: "Old Faithful, Sal's ball from 1991", give: () => { L.giveBall('faithful'); L.addItem('trophy:faithful'); },
+            line('sal', 'Solid hit. Nine fell. The ten pin stood there, wobbling. 289. I never bowled league again. Opened the shop that spring.', 'sad'),
+            line('sal', 'A turkey is three good balls. Next league night, show me five strikes in one game. A new game. That one is spent.', 'smug')] },
+        { text: 'Throw 5 strikes in one league game', prog: () => [Math.min(5, L.qs('sal', 'maxStrikes')), 5], reward: '$60', give: () => L.addMoney(60),
+          done: [line('sal', 'Five in a game. You know what that means? You are good enough to choke now. Welcome to the club.', 'smug'),
+            line('sal', 'One more. Come back when the board says two hundred next to your name.', 'neutral')] },
+        { text: 'Bowl 200 or better on league night', prog: () => [Math.min(200, L.qs('sal', 'lgBest')), 200], reward: "Old Faithful, Sal's ball from 1991", give: () => { L.giveBall('faithful'); L.addItem('trophy:faithful'); },
           done: [line('sal', 'Two hundred. In my building. ...Wait here.', 'wow'), note('Sal comes back with a bowling bag covered in thirty years of dust.'),
             line('sal', 'Old Faithful. I threw the 289 with her. She has been in the back ever since, because I could not look at her.', 'sad'),
             line('sal', 'Go finish what I started. I will be watching lane four.', 'smile')] },
@@ -419,20 +421,26 @@ const Story = (() => {
   // Returns nothing; `then(toast)` gets a line to show when something was earned.
   function talk(who, then) {
     const q = QBY[who], s = q ? questState(q) : 'locked';
-    if (s === 'new') {
-      L.setQuest(q.id, 0);
-      say(q.intro, () => then('New in your journal: ' + q.title + '. ' + q.steps[0].text + '.'));
-      return;
-    }
-    if (s === 'ready') {
-      const n = L.questStep(q.id), step = q.steps[n];
+    if (s !== 'new' && s !== 'ready') { then(''); return; }
+    const lines = [], rewards = [];
+    if (s === 'new') { L.setQuest(q.id, 0); q.intro.forEach((l) => lines.push(l)); }
+    // Turn in the current step. Starting a step wipes the quest's scratch pad, so
+    // the loop only carries on for things you already HAVE (the cup, clippings),
+    // never for a feat: those have to be earned after they are asked for.
+    let n = L.questStep(q.id);
+    while (n < q.steps.length) {
+      const step = q.steps[n], p = step.prog();
+      if (p[0] < p[1]) break;
       if (step.give) step.give();
-      L.setQuest(q.id, n + 1);
-      const next = q.steps[n + 1];
-      say(step.done, () => then('Reward: ' + step.reward + '.' + (next ? ' Next: ' + next.text + '.' : ' ' + q.title + ' is complete.')));
-      return;
+      step.done.forEach((l) => lines.push(l));
+      rewards.push(step.reward);
+      n++; L.setQuest(q.id, n);
     }
-    then('');
+    const next = q.steps[n];
+    const msg = rewards.length
+      ? 'Reward: ' + rewards.join('. And: ') + '.' + (next ? ' Next: ' + next.text + '.' : ' ' + q.title + ' is complete.')
+      : 'New in your journal: ' + q.title + '. ' + q.steps[0].text + '.';
+    say(lines, () => then(msg));
   }
   function quests() {
     return QUESTS.filter(open).map((q) => {

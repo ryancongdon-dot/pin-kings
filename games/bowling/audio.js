@@ -33,8 +33,8 @@ const GameAudio = (() => {
   }
 
   // ball rolling on wood: filtered noise that swells then fades
-  function roll() {
-    const dur = 1.5, t0 = ctx.currentTime;
+  function roll(secs) {
+    const dur = Math.max(1.2, Math.min(4.5, secs || 1.5)), t0 = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer(dur);
     const lp = ctx.createBiquadFilter();
@@ -49,31 +49,38 @@ const GameAudio = (() => {
   }
 
   // pins struck: a short impact burst + a few wooden clacks
-  function hit() {
+  function hit(strength) {
+    const k = Math.max(0.2, Math.min(1, strength == null ? 1 : strength));
     const t0 = ctx.currentTime;
     const src = ctx.createBufferSource();
-    src.buffer = noiseBuffer(0.18);
+    src.buffer = noiseBuffer(0.2);
     const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.8;
+    bp.type = 'bandpass'; bp.frequency.value = 700 + 300 * k; bp.Q.value = 0.8;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.5, t0);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.5 * k, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
     src.connect(bp); bp.connect(g); g.connect(master);
-    src.start(t0); src.stop(t0 + 0.18);
-
-    const clacks = 3 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < clacks; i++) {
-      const t = t0 + Math.random() * 0.22;
-      const o = ctx.createOscillator();
-      o.type = 'triangle';
-      o.frequency.value = 220 + Math.random() * 320;
-      const cg = ctx.createGain();
-      cg.gain.setValueAtTime(0.0001, t);
-      cg.gain.exponentialRampToValueAtTime(0.18, t + 0.005);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-      o.connect(cg); cg.connect(master);
-      o.start(t); o.stop(t + 0.13);
-    }
+    src.start(t0); src.stop(t0 + 0.21);
+    woodKnock(t0, 0.2 * k, 150 + Math.random() * 40);
+  }
+  // one pin knocking against wood: a low, soft-edged thump (never a tick)
+  function woodKnock(t, gain, freq) {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq * 1.6, t);
+    o.frequency.exponentialRampToValueAtTime(freq, t + 0.05);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.16);
+  }
+  // pins clattering into each other and the deck
+  function clack(strength) {
+    const k = Math.max(0.15, Math.min(1, strength == null ? 0.5 : strength));
+    woodKnock(ctx.currentTime, 0.12 * k, 240 + Math.random() * 200);
   }
 
   // strike: quick bright arpeggio
@@ -111,13 +118,15 @@ const GameAudio = (() => {
     const src = ctx.createBufferSource(); src.buffer = noiseBuffer(dur);
     const f = ctx.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = freq;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.012, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.01);
   }
   const SFX = {
-    roll, hit, strike,
+    roll, hit, clack, strike,
     blip: () => tone(620 + Math.random() * 80, 0.03, 'square', 0.025),
     tick: () => tone(440, 0.04, 'square', 0.05),
+    note: (i) => tone([330, 415, 494, 659][i | 0] || 440, 0.24, 'triangle', 0.14),
     select: () => { tone(523, 0.06, 'square', 0.07); tone(784, 0.09, 'square', 0.07, 0.06); },
     back: () => tone(330, 0.07, 'square', 0.06, 0, 220),
     coin: () => { tone(988, 0.07, 'square', 0.08); tone(1319, 0.22, 'square', 0.08, 0.07); },
@@ -129,15 +138,15 @@ const GameAudio = (() => {
     zap: () => { tone(1400, 0.12, 'sawtooth', 0.06, 0, 300); burst(0.08, 3000, 0.12, 'highpass'); },
     sizzle: () => burst(0.5, 5200, 0.08, 'highpass'),
     whoosh: () => burst(0.22, 700, 0.14),
-    step: () => burst(0.04, 260, 0.05, 'lowpass'),
+    step: () => burst(0.06, 220, 0.03, 'lowpass'),
     fanfare: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i === 6 ? 0.5 : 0.13, 'square', 0.1, i * 0.12)),
     lose: () => [392, 349, 311, 262].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.18, 'triangle', 0.12, i * 0.18)),
   };
-  function play(name) {
+  function play(name, arg) {
     if (!opt.sfx) return;
     ensure();
     if (!ctx || !SFX[name]) return;
-    try { SFX[name](); } catch (e) { /* audio is never worth a crash */ }
+    try { SFX[name](arg); } catch (e) { /* audio is never worth a crash */ }
   }
 
   // ---- chill lo-fi background loop (procedural, quiet) ----
@@ -176,15 +185,17 @@ const GameAudio = (() => {
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
       o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + 0.55);
     }
-    // soft hats
-    for (let s = 0; s < 4; s++) {
-      const t = t0 + s * BEAT + BEAT / 2;
-      const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.05);
-      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6500;
+    // a brushed backbeat: faded in and out so it never reads as a tick
+    for (const s of [1, 3]) {
+      const t = t0 + s * BEAT;
+      const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.2);
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 0.6;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.03, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-      src.connect(hp); hp.connect(g); g.connect(musicGain);
-      src.start(t); src.stop(t + 0.06);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.012, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      src.connect(bp); bp.connect(g); g.connect(musicGain);
+      src.start(t); src.stop(t + 0.2);
     }
   }
   function startMusic() {
@@ -199,6 +210,7 @@ const GameAudio = (() => {
     const barLen = 4 * BEAT;
     const tick = () => {
       if (!musicOn) return;
+      if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.1;
       while (nextT < ctx.currentTime + barLen * 1.5) { scheduleBar(nextT, bar); bar = (bar + 1) % 64; nextT += barLen; }
       musicTimer = setTimeout(tick, barLen * 500);
     };

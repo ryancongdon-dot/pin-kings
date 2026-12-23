@@ -99,8 +99,8 @@ const Journal = (() => {
 
   // ---------------- Collection ----------------
   const TROPHIES = [
-    ['pin', 'pin', 'First-win pin', 'The head pin from your first league win. Gus wrote the date on it.', () => L.hasItem('trophy:pin')],
-    ['plaque', 'cal', 'Framed score sheet', 'Your first 170 game, in a frame Rosa is still looking for.', () => L.hasItem('trophy:plaque')],
+    ['pin', 'pin', 'The head pin', 'From a league night you won. Gus wrote the date on it.', () => L.hasItem('trophy:pin')],
+    ['plaque', 'cal', 'Framed score sheet', 'A 170 game, in a frame Rosa is still looking for.', () => L.hasItem('trophy:plaque')],
     ['cup', 'trophy', 'League cup', 'Strike Valley League champions.', () => L.titles > 0],
     ['towel', 'heart', "Gus's lucky towel", 'Thirty years in his back pocket. Do not wash it.', () => L.hasItem('trophy:towel')],
     ['check', 'bill', "Vale's check", 'Three hundred dollars off the note, in his own handwriting.', () => L.boss.wins > 0],

@@ -11,6 +11,30 @@ const Icons = (() => {
     a: '#d7d5e4', A: '#a7a5bb', d: '#737189', D: '#45435a',
   };
   const I = {
+    chip: `..k.k..k.k..
+..a.a..a.a..
+kkkkkkkkkkkk
+kDDDDDDDDDDk
+kDyyDDDDGDDk
+kDyDDDDDDDDk
+kDyyyyyyDDDk
+kDDDDDDyDDDk
+kDGDDDDyyDDk
+kkkkkkkkkkkk
+..a.a..a.a..
+..k.k..k.k..`,
+    pad: `............
+.kkkkkkkkkk.
+kDDDDDDDDDDk
+kDrrDDDDyyDk
+kDrrDDDDyyDk
+kDDDDDDDDDDk
+kDDDDDDDDDDk
+kDGGDDDDbbDk
+kDGGDDDDbbDk
+kDDDDDDDDDDk
+.kkkkkkkkkk.
+............`,
     coin: `....kkkk....
 ..kkyyyykk..
 .kyywwyyygk.

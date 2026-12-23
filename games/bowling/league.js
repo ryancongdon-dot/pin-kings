@@ -107,6 +107,7 @@ const League = (() => {
       stats: {},                                     // lifetime counters (strikes, pies, ...)
       note: 0,                                       // paid toward the bank note
       quests: {},                                    // quest id -> steps completed
+      qs: {},                                        // quest id -> what you have done since its current step was given
       items: [],                                     // collectibles: 'plush:octo', 'clip:first', 'trophy:pin'
       perks: {},                                     // earned unlocks: basil, special, claw, ...
       h2h: {},                                       // team -> [wins, losses] against you, all time
@@ -114,7 +115,7 @@ const League = (() => {
       challenge: null,                               // a locked-in challenge match
     };
   }
-  const KEEP = ['money', 'best', 'owned', 'equipped', 'upgrades', 'jobs', 'titles', 'wins', 'stats', 'note', 'quests', 'items', 'perks', 'h2h', 'boss'];
+  const KEEP = ['money', 'best', 'owned', 'equipped', 'upgrades', 'jobs', 'titles', 'wins', 'stats', 'note', 'quests', 'qs', 'items', 'perks', 'h2h', 'boss'];
   function migrate(s) {                              // older saves gain the new fields
     if (!s.owned) { s.owned = ['house']; s.equipped = 'house'; }
     if (!s.season) s.season = 1;
@@ -126,6 +127,7 @@ const League = (() => {
     if (!s.stats) s.stats = {};
     if (s.note == null) s.note = 0;
     if (!s.quests) s.quests = {};
+    if (!s.qs) s.qs = {};
     if (!s.items) s.items = [];
     if (!s.perks) s.perks = {};
     if (!s.h2h) s.h2h = {};
@@ -290,8 +292,9 @@ const League = (() => {
     st.high = Math.max(st.high || 0, d.total);
     st.maxStreak = Math.max(st.maxStreak || 0, d.streak);
     if (league) {                                     // quests only count games that mattered
-      if (d.streak >= 3) st.turkeys = (st.turkeys || 0) + 1;
+      if (d.streak >= 3) { st.turkeys = (st.turkeys || 0) + 1; qNote('turkeys', 1); }
       st.maxStrikes = Math.max(st.maxStrikes || 0, d.strikes);
+      qNote('maxStrikes', d.strikes, true); qNote('lgBest', d.total, true); qNote('lgGames', 1);
     }
   }
   // a practice game still goes in the record book
@@ -329,7 +332,7 @@ const League = (() => {
     });
     const betPay = bets.reduce((a, b) => a + (b.won ? b.pay : 0), 0);
     const h = s.h2h[n.opp] || (s.h2h[n.opp] = [0, 0]);
-    if (win) { s.wins++; h[1]++; } else h[0]++;
+    if (win) { s.wins++; h[1]++; qNote('wins', 1); } else h[0]++;
     s.best = Math.max(s.best || 0, playerScore);
     s.activeNight = null;
     s.week++;
@@ -360,7 +363,7 @@ const League = (() => {
   function useShift(kind) {
     const s = load();
     if (s.shifts <= 0) return false;
-    s.shifts--; s.jobs[kind] = (s.jobs[kind] || 0) + 1; persist();
+    s.shifts--; s.jobs[kind] = (s.jobs[kind] || 0) + 1; qNote('shift_' + kind, 1); persist();
     return true;
   }
   function skipShift() { const s = load(); if (s.shifts > 0) { s.shifts--; persist(); } }
@@ -370,15 +373,26 @@ const League = (() => {
   function spend(n) { const s = load(); if (s.money < n) return false; s.money -= n; persist(); return true; }
 
   // ---- lifetime counters, unlocks, collectibles ----
-  function bump(key, n) { const st = load().stats; st[key] = (st[key] || 0) + (n == null ? 1 : n); persist(); }
-  function maxStat(key, v) { const st = load().stats; if (v > (st[key] || 0)) { st[key] = v; persist(); } }
+  function bump(key, n) { const st = load().stats; st[key] = (st[key] || 0) + (n == null ? 1 : n); qNote(key, n == null ? 1 : n); persist(); }
+  function maxStat(key, v) { const st = load().stats; if (v > (st[key] || 0)) st[key] = v; qNote(key, v, true); persist(); }
   function perk(id) { return !!load().perks[id]; }
   function setPerk(id) { load().perks[id] = true; persist(); }
   function hasItem(id) { return load().items.indexOf(id) >= 0; }
   function addItem(id) { const s = load(); if (s.items.indexOf(id) >= 0) return false; s.items.push(id); persist(); return true; }
   function itemsOf(kind) { return load().items.filter((i) => i.indexOf(kind + ':') === 0).map((i) => i.slice(kind.length + 1)); }
   function questStep(id) { const q = load().quests[id]; return q == null ? -1 : q; }
-  function setQuest(id, step) { load().quests[id] = step; persist(); }
+  // Every quest keeps a scratch pad that is wiped when a new step is handed out,
+  // so a feat only counts if you did it AFTER you were asked, and one game can
+  // never pay off two steps.
+  function setQuest(id, step) { const s = load(); s.quests[id] = step; s.qs[id] = {}; persist(); }
+  function qNote(key, v, max) {
+    const s = load();
+    for (const id in s.quests) {
+      const pad = s.qs[id] || (s.qs[id] = {});
+      pad[key] = max ? Math.max(pad[key] || 0, v) : (pad[key] || 0) + v;
+    }
+  }
+  function qs(id, key) { const pad = load().qs[id]; return (pad && pad[key]) || 0; }
   function giveBall(id) { const s = load(); if (s.owned.indexOf(id) < 0) { s.owned.push(id); persist(); } }
   // toppings on Rosa's menu: the short list, plus the recipe cards you have earned back
   function toppings() { const t = ['pep', 'mush', 'olive', 'onion']; if (perk('basil')) t.push('basil'); if (perk('pine')) t.push('pine'); return t; }
@@ -459,7 +473,7 @@ const League = (() => {
     load, startSeason, resetAll, standings, rank, currentOpp, beginNight, hasActiveNight, activeNight, recordNight, addMoney, betWon,
     ballCatalog, owned, isOwned, equippedId, equippedBall, buyBall, equipBall, ballPrice, loyal,
     upgradeCatalog: () => UPGRADES.slice(), hasUpgrade, buyUpgrade, buzz, winPay, friend, pizzaMult, repairMult, useShift, skipShift,
-    spend, bump, maxStat, perk, setPerk, hasItem, addItem, itemsOf, questStep, setQuest, giveBall, toppings, recordPractice,
+    spend, bump, maxStat, perk, setPerk, hasItem, addItem, itemsOf, questStep, setQuest, qs, giveBall, toppings, recordPractice,
     payNote, eventFor, betInfo, bossTarget, bossReady, openBoss, beginChallenge, recordChallenge, OIL, EVENTS,
     get event() { return currentEvent(); },
     get stats() { return Object.assign({}, load().stats); },

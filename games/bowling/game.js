@@ -23,7 +23,7 @@
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const $ = (id) => document.getElementById(id);
-  const sfx = (n) => { if (window.GameAudio) GameAudio.play(n); };
+  const sfx = (n, a) => { if (window.GameAudio) GameAudio.play(n, a); };
   const leave = () => { if (window.UI) UI.go('index.html'); else window.location.href = 'index.html'; };
 
   // ---------- game state ----------
@@ -233,7 +233,7 @@
     el.setup.classList.toggle('hidden', !inSetup);
     el.btnThrow.disabled = !inSetup;
     el.phaseHint.classList.toggle('hidden', !inSetup || G.frame > 0 || G.ball > 1);
-    if (inSetup) el.phaseHint.textContent = 'Set your shot. The line on the lane shows where it goes.';
+    if (inSetup) el.phaseHint.textContent = 'Aim for the pocket, just beside the head pin. More power drifts wider.';
   }
 
   function updateLabels() {
@@ -266,7 +266,7 @@
   function throwBall() {
     if (G.phase !== 'setup') return;
     setPhase('rolling');
-    if (window.GameAudio) GameAudio.play('roll');
+    sfx('roll', 18.4 / (4.3 + 5.5 * G.power));       // the rumble lasts until the ball reaches the pins
     Scene.roll({ power: G.power, curve: G.curve, spin: G.spin });
   }
 
@@ -478,7 +478,9 @@
     const up = (L && L.upgrades) || {};
     Scene.init($('game'), { wax: !!up.wax, disco: !!up.disco, sign: !!up.sign });
     Scene.onSettled = onSettled;
-    Scene.onImpact = () => sfx('hit');
+    Scene.onImpact = (k) => sfx('hit', k);
+    Scene.onClack = (k) => sfx('clack', k);
+    Scene.setInset($('pincam'));
     bindInput();
     freshFrames();
     renderSheet();

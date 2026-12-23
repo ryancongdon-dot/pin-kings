@@ -47,10 +47,15 @@ week you get two free shifts and then league night:
   league board, and watch the light through the doors change from afternoon to night.
 - **Rosa's dinner rush** (`pizza.html`): take orders, top the pie, juggle two oven
   decks and pull each pizza while it is golden. You keep a cut of the sales and the tips.
-- **Mac's repair bench** (`arcade.html`): cabinets roll in with one to three faults.
-  Rewire the harness, find the blown fuses with the test pulse, tune the signal.
-- **League night** (`lanes.html`): 3D ten-pin bowling with real physics. Set aim,
-  power, curve and spin, read the preview line, and beat this week's rival team.
+- **Mac's repair bench** (`arcade.html`): cabinets roll in with one to three faults,
+  from five different jobs: rewire the harness, find the blown fuses with the test
+  pulse, tune the signal, turn the circuit tiles until power reaches the chip, and
+  play back the pattern on the cabinet's buttons.
+- **League night** (`lanes.html`): 3D ten-pin bowling with real physics. Pins are
+  regulation weight and shape, so the pocket (just beside the head pin) strikes and a
+  dead-centre hit leaves a split. Set aim, power, curve and spin, read the preview
+  line and the pin cam, and beat this week's rival team. More power hits harder but
+  drifts further from the line.
 - **Lane conditions** change week to week (dry boards hook more, fresh oil hooks
   less), every league night carries two **side bets**, and Vale's hired professional
   can be challenged once a week for money off the note.

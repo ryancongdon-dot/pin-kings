@@ -4,7 +4,7 @@ const Mini = (() => {
   'use strict';
   const P = PX.P;
   const L = window.League;
-  const sfx = (n) => { if (window.GameAudio) GameAudio.play(n); };
+  const sfx = (n, a) => { if (window.GameAudio) GameAudio.play(n, a); };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // W x VH is the play field in art pixels; oy centres it on tall (portrait) screens

@@ -16,15 +16,25 @@ const Scene = (() => {
   const GUTTER_W = 0.24;      // gutter channel width each side
   const GUTTER_DROP = 0.16;   // how far gutters sit below the lane
   const BALL_R = 0.109;       // ~8.6" diameter ball
-  const PIN_HW = 0.06;        // pin physics box half width/depth
-  const PIN_HH = 0.19;        // pin physics box half height
+  // A regulation pin: 15" tall, 4.75" across the belly, standing on a 2.25" base,
+  // 3 lb 6 oz, with its weight low. The physics body is built from those numbers
+  // (flat base + round belly + neck + head), so pins wobble, topple and deflect the
+  // ball the way real ones do instead of sliding around like boxes.
+  const PIN_HH = 0.19;        // half the pin's height (the mesh is centred here)
+  const PIN_COM = 0.147;      // centre of mass above the lane (5.8")
+  const PIN_BASE = 0.030;     // half-width of the flat base
+  const PIN_BELLY_R = 0.0605, PIN_BELLY_Y = 0.114;
+  const PIN_NECK_R = 0.030, PIN_NECK_Y = 0.245;
+  const PIN_HEAD_R = 0.032, PIN_HEAD_Y = 0.345;
+  const PIN_MASS = 1.53;      // kg
+  const BALL_K = 2.6;         // ball mass = real weight x this: heavy enough to carry through the rack
   const Z_HEAD = -18.29;      // head-pin z (60ft from the foul line)
   const DX = 0.1524;          // half the 12" pin spacing
   const DZ = 0.264;           // row depth spacing
   // Small fixed step prevents the fast ball from tunnelling THROUGH the thin pins
   // (at 1/60 a 22mph ball moves further than a ball+pin radius per step).
-  const FIXED = 1 / 120;
-  const MAX_SUBSTEPS = 8;
+  const FIXED = 1 / 240;       // small steps: a fast ball moves 4 cm a step, never through a pin
+  const MAX_SUBSTEPS = 12;
 
   // ---------- SHOT FEEL (tune these after playing a few frames) ----------
   // Bowling "feel" always needs playtest iteration — these are the main dials.
@@ -41,7 +51,23 @@ const Scene = (() => {
     fwdDecay: 0.02,                  // mild forward slow-down per second (keep carry)
     steerStopZ: 0.7,                 // stop steering this far before the head pin
     spinViz: 9,                      // visual ball spin (rad/s) from curve+spin
+    // Nobody releases a ball perfectly. The harder the throw, the further it can
+    // drift from the drawn line by the time it reaches the pins (metres, 1 sigma).
+    driftMin: 0.006, driftMax: 0.030,
   };
+  // how pins, ball and deck meet (wood-on-wood numbers; see makePinBody)
+  const TUNE = {
+    pinLaneF: 0.38, pinLaneE: 0.2,    // pin on the deck: grippy, a small bounce
+    ballPinF: 0.1, ballPinE: 0.35,    // ball into pin
+    pinPinF: 0.22, pinPinE: 0.5,      // pin into pin
+    pinAngD: 0.1, pinLinD: 0.02,      // a standing pin: free to wobble
+    downAngD: 0.55, downLinD: 0.3,    // a fallen pin: drags on the deck, rolls a little, stops
+    maxUp: 3.0, maxSpeed: 13,         // pins hop and scatter; they never rocket into the ceiling
+  };
+  let muted = false;                // true while measuring throws off-screen
+  const driftSigma = (power) => SHOT.driftMin + (SHOT.driftMax - SHOT.driftMin) * power * power;
+  // a bell-curve random number, clipped so a throw is never absurdly unlucky
+  function gauss() { let u = 0; for (let i = 0; i < 4; i++) u += Math.random(); return clamp((u - 2) * 1.732, -2.2, 2.2); }
 
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -74,16 +100,23 @@ const Scene = (() => {
   let inGutter = false;
   let settleTimer = 0;
   let onSettled = null;
-  let onImpact = null;              // fired when the ball first strikes a pin
-  let lastImpactMs = 0;
+  let onImpact = null;              // fired when the ball strikes a pin (strength 0..1)
+  let onClack = null;               // fired when pins knock into each other or the deck
+  let lastImpactMs = 0, lastClackMs = 0;
+  let simClock = 0;                 // physics time, for rate-limiting sounds
   let shakeT = 0;                   // camera-shake energy (decays)
   let bursts = [];                  // impact dust particles
 
-  // camera rig — raised & tilted down so the ball sits in the UPPER-MIDDLE of
-  // the frame (clear of the bottom control panel) with the pins near the top.
-  const camHome = new THREE.Vector3(0, 2.6, 4.6);
-  const camLookHome = new THREE.Vector3(0, -0.7, -2.6);
-  const CAM = { trail: 4.5, lookAhead: 4.2, ease: 3.0 };  // chase-cam feel while rolling
+  // camera rig: a bowler's-eye view. Low enough that the whole lane AND the
+  // pin deck sit between the scoresheet and the control panel while you aim.
+  const camHome = new THREE.Vector3(0, 1.3, 4.55);
+  const camLookHome = new THREE.Vector3(0, -0.34, -2.6);
+  // chase-cam while rolling; it pulls up short of the rack and watches the pins fly
+  const CAM = { trail: 4.5, lookAhead: 4.2, ease: 3.0, stop: 3.0, lookStop: 0.45, lookY: 0.12 };
+  let camLookY = -0.34;
+  // the PIN CAM: a close-up of the deck, drawn into a small window (see setInset)
+  let pinCam = null, insetEl = null, inset = null, bufW = 4, bufH = 4, bufScale = 1;
+  let aimSpread = null;        // bar by the pins: how far this throw may drift
   const camPos = camHome.clone();
   const camLook = camLookHome.clone();
   let aimTarget;              // marker disc at the predicted entry point
@@ -103,14 +136,18 @@ const Scene = (() => {
   }
   function makePinMesh() {
     const g = new THREE.Group();
-    const white = new THREE.MeshStandardMaterial({ color: 0xf7f7f2, roughness: 0.4, metalness: 0.0 });
-    const red = new THREE.MeshStandardMaterial({ color: 0xe8453c, roughness: 0.45 });
+    // no fog on the pins: they have to read from the far end of the lane
+    const white = new THREE.MeshStandardMaterial({ color: 0xf7f7f2, roughness: 0.4, metalness: 0.0, fog: false });
+    const red = new THREE.MeshStandardMaterial({ color: 0xe8453c, roughness: 0.45, fog: false });
+    const inner = new THREE.Group();
+    inner.position.y = PIN_HH - PIN_COM;          // the group follows the body, whose origin is the pin's centre of mass
+    g.add(inner);
     const body = new THREE.Mesh(pinGeometry(), white);
-    body.castShadow = true; g.add(body);
+    body.castShadow = true; inner.add(body);
     // two red collar stripes on the neck
     for (const [yy, rr] of [[0.052, 0.0245], [0.084, 0.0285]]) {
       const ring = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, 0.011, 22), red);
-      ring.position.y = yy; ring.castShadow = true; g.add(ring);
+      ring.position.y = yy; ring.castShadow = true; inner.add(ring);
     }
     return g;
   }
@@ -365,14 +402,18 @@ const Scene = (() => {
     const laneMat = new CANNON.Material('lane');
     const ballMat = new CANNON.Material('ball');
     const pinMat = new CANNON.Material('pin');
-    // low lane↔ball friction keeps forward speed ~steady; low pin friction +
-    // springy ball↔pin / pin↔pin restitution makes struck pins fly & chain.
+    const softMat = new CANNON.Material('cushion');
+    // low lane↔ball friction keeps forward speed ~steady. Pins grip the deck like
+    // wood on wood, so a nudge makes one wobble instead of skating away.
     world.addContactMaterial(new CANNON.ContactMaterial(laneMat, ballMat, { friction: 0.04, restitution: 0.0 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(laneMat, pinMat, { friction: 0.08, restitution: 0.08 }));
-    // low ball↔pin restitution = the ball PLOWS through (keeps momentum) instead
-    // of rebounding; the big mass ratio (heavy ball vs light pin) sends pins flying.
-    world.addContactMaterial(new CANNON.ContactMaterial(ballMat, pinMat, { friction: 0.04, restitution: 0.15 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(pinMat, pinMat, { friction: 0.12, restitution: 0.5 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(laneMat, pinMat, { friction: TUNE.pinLaneF, restitution: TUNE.pinLaneE }));
+    // the ball is only a few times heavier than a pin now, so it knocks pins back
+    // and is deflected by them; it no longer bulldozes the rack.
+    world.addContactMaterial(new CANNON.ContactMaterial(ballMat, pinMat, { friction: TUNE.ballPinF, restitution: TUNE.ballPinE }));
+    world.addContactMaterial(new CANNON.ContactMaterial(pinMat, pinMat, { friction: TUNE.pinPinF, restitution: TUNE.pinPinE }));
+    // the pit curtain swallows whatever reaches it
+    world.addContactMaterial(new CANNON.ContactMaterial(softMat, pinMat, { friction: 0.6, restitution: 0.0 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(softMat, ballMat, { friction: 0.6, restitution: 0.0 }));
 
     // lane floor (top at y=0)
     const lane = new CANNON.Body({ mass: 0, material: laneMat,
@@ -392,7 +433,7 @@ const Scene = (() => {
       world.addBody(wall);
     }
     // back wall behind the pins (stops everything in the pit)
-    const back = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(3, 1, 0.1)) });
+    const back = new CANNON.Body({ mass: 0, material: softMat, shape: new CANNON.Box(new CANNON.Vec3(3, 1, 0.1)) });
     back.position.set(0, 0.8, -LANE_LEN - 0.5);
     world.addBody(back);
 
@@ -405,32 +446,43 @@ const Scene = (() => {
     ballBody.angularDamping = 0.02;
     world.addBody(ballBody);
 
-    // fire an impact callback the first time the ball strikes a pin (for SFX)
+    // The ball striking a pin. Cannon reports a contact on every step two bodies
+    // touch, so only a real blow counts: a ball resting against fallen pins in the
+    // pit used to re-trigger the hit sound over and over.
     ballBody.addEventListener('collide', (e) => {
       const other = e.body;
-      if (!other || !other.__isPin) return;
-      const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      if (now - lastImpactMs < 120) return;
-      lastImpactMs = now;
-      // juice: dust burst + camera shake scaled by how hard we hit
-      const sp = ballBody.velocity.length();
-      spawnBurst(ballBody.position, Math.min(1, sp / 9));
-      shakeT = Math.min(0.5, 0.18 + sp * 0.02);
-      if (typeof onImpact === 'function') onImpact();
+      if (!other || !other.__isPin || muted) return;
+      const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
+      if (v < 1.0 || simClock - lastImpactMs < 0.09) return;
+      lastImpactMs = simClock;
+      const k = Math.min(1, v / 8);
+      spawnBurst(ballBody.position, k);
+      shakeT = Math.min(0.5, 0.12 + v * 0.03);
+      if (typeof onImpact === 'function') onImpact(k);
     });
   }
 
   // ---------- pins ----------
   function makePinBody(x, z) {
-    const b = new CANNON.Body({ mass: 0.5, material: Scene._pinMat,   // light pins fly
-      shape: new CANNON.Box(new CANNON.Vec3(PIN_HW, PIN_HH, PIN_HW)) });
+    const b = new CANNON.Body({ mass: PIN_MASS, material: Scene._pinMat });
+    const at = (h) => new CANNON.Vec3(0, h - PIN_COM, 0);
+    b.addShape(new CANNON.Box(new CANNON.Vec3(PIN_BASE, 0.03, PIN_BASE)), at(0.03));   // the flat base it stands on
+    b.addShape(new CANNON.Sphere(PIN_BELLY_R), at(PIN_BELLY_Y));                      // the belly the ball meets
+    b.addShape(new CANNON.Sphere(PIN_NECK_R), at(PIN_NECK_Y));
+    b.addShape(new CANNON.Sphere(PIN_HEAD_R), at(PIN_HEAD_Y));
     b.__isPin = true;
-    b.position.set(x, PIN_HH, z);
-    b.allowSleep = true;
-    b.sleepSpeedLimit = 0.14;
-    b.sleepTimeLimit = 0.4;
-    b.angularDamping = 0.04;   // let knocked pins tumble & fly
-    b.linearDamping = 0.0;
+    b.position.set(x, PIN_COM, z);
+    b.angularDamping = TUNE.pinAngD;
+    b.linearDamping = TUNE.pinLinD;
+    b.allowSleep = true; b.sleepSpeedLimit = 0.08; b.sleepTimeLimit = 0.5;
+    // pins clattering off each other and the deck (never the ball: that has its own sound)
+    b.addEventListener('collide', (e) => {
+      if (muted || !e.body || e.body === ballBody) return;
+      const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
+      if (v < 1.3 || simClock - lastClackMs < 0.07) return;
+      lastClackMs = simClock;
+      if (typeof onClack === 'function') onClack(Math.min(1, v / 6));
+    });
     return b;
   }
 
@@ -443,7 +495,7 @@ const Scene = (() => {
       if (standing && !standing[i]) continue;
       const [x, z] = PIN_SPOTS[i];
       const mesh = makePinMesh();
-      mesh.position.set(x, PIN_HH, z);
+      mesh.position.set(x, PIN_COM, z);
       scene.add(mesh);
       const body = makePinBody(x, z);
       world.addBody(body);
@@ -451,16 +503,13 @@ const Scene = (() => {
     }
   }
 
-  // a pin is down if it tilted a lot or shifted off its spot
+  // A pin is down when it has fallen over (or left the deck). One that was only
+  // shoved off its spot and is still standing counts as standing, like the real rule.
+  const _up = new CANNON.Vec3(), _y = new CANNON.Vec3(0, 1, 0);
+  function pinTilt(p) { p.body.quaternion.vmult(_y, _up); return _up.y; }   // 1 = upright
   function pinIsDown(p) {
-    const up = new CANNON.Vec3(0, 1, 0);
-    const local = new CANNON.Vec3(0, 1, 0);
-    p.body.quaternion.vmult(local, up);
-    const tilt = up.y;                         // 1 = perfectly upright
-    const dx = p.body.position.x - p.spot[0];
-    const dz = p.body.position.z - p.spot[1];
-    const moved = Math.hypot(dx, dz);
-    return tilt < 0.72 || moved > 0.08 || p.body.position.y < 0.06;
+    const b = p.body.position;
+    return pinTilt(p) < 0.85 || b.y < PIN_COM - 0.06 || Math.abs(b.x) > LANE_HW + 0.02 || b.z < -LANE_LEN - 0.2;
   }
 
   function placeBall(x) {
@@ -473,6 +522,7 @@ const Scene = (() => {
     if (typeof ballBody.wakeUp === 'function') ballBody.wakeUp();
     aimLine.visible = true;
     if (aimTarget) aimTarget.visible = true;
+    if (aimSpread) aimSpread.visible = true;
   }
 
   // ---- the kinematic curve ----
@@ -506,7 +556,7 @@ const Scene = (() => {
   }
 
   // position the ball at the start spot and draw the predicted trajectory
-  function previewShot({ aimX, curve, spin }) {
+  function previewShot({ aimX, curve, spin, power }) {
     const x = clamp(aimX, -LANE_HW + BALL_R, LANE_HW - BALL_R);
     ballBody.velocity.set(0, 0, 0);
     ballBody.angularVelocity.set(0, 0, 0);
@@ -518,6 +568,11 @@ const Scene = (() => {
       const end = pts[pts.length - 1];
       aimTarget.position.set(end.x, 0.02, end.z);
       aimTarget.visible = true;
+      if (aimSpread) {
+        aimSpread.position.set(end.x, 0.012, Z_HEAD + 0.26);
+        aimSpread.scale.x = 2 * (1.6 * driftSigma(power == null ? 0.7 : clamp(power, 0, 1)) + 0.012);
+        aimSpread.visible = true;
+      }
     }
   }
 
@@ -526,9 +581,9 @@ const Scene = (() => {
   function setBall(opts) {
     opts = opts || {};
     const lb = clamp(opts.weight != null ? opts.weight : 12, 6, 16);
-    // lb -> kg, scaled up so even the house ball SMASHES through the rack while
-    // heavier balls still carry noticeably more (big mass ratio vs light pins).
-    ballBody.mass = lb * 0.4536 * 2.6;
+    // lb -> kg. A 12 lb house ball weighs about nine pins, a 16 lb ball about
+    // twelve: heavier balls are deflected less and carry more.
+    ballBody.mass = lb * 0.4536 * BALL_K;
     if (ballBody.type === CANNON.Body.DYNAMIC) ballBody.updateMassProperties();
     hookScale = (opts.hook != null) ? opts.hook : 1;
     if (opts.color != null && ballMesh) ballMesh.material.color.setHex(opts.color);
@@ -540,7 +595,9 @@ const Scene = (() => {
     const curve = clamp(opts.curve, -1, 1);
     const spin = clamp(opts.spin, 0, 1);
     const aimX = ballBody.position.x;
-    shot = { aimX, power, curve, spin };
+    // how far this release will wander off the drawn line by the pins
+    const drift = opts.drift != null ? opts.drift : gauss() * driftSigma(power);
+    shot = { aimX, power, curve, spin, drift };
 
     const speed = lerp(SHOT.speedMin, SHOT.speedMax, power);
     curSpeed = speed;
@@ -572,6 +629,7 @@ const Scene = (() => {
     inGutter = false;
     aimLine.visible = false;
     if (aimTarget) aimTarget.visible = false;
+    if (aimSpread) aimSpread.visible = false;
   }
 
   // ---------- per-frame update ----------
@@ -587,7 +645,8 @@ const Scene = (() => {
       // pins — then hand off to pure physics so the strike is a real collision.
       const steerActive = steering && b.position.z > (Z_HEAD + SHOT.steerStopZ) && !inGutter;
       if (steerActive) {
-        const tx = curveTargetX(progressFromZ(b.position.z), shot.aimX, shot.curve, shot.spin);
+        const pr = progressFromZ(b.position.z);
+        const tx = curveTargetX(pr, shot.aimX, shot.curve, shot.spin) + shot.drift * pr * Math.sqrt(pr);
         if (Math.abs(tx) > GUTTER_LINE) {
           steering = false;                          // arc runs off the lane -> gutter
         } else {
@@ -611,16 +670,25 @@ const Scene = (() => {
     }
 
     world.step(FIXED, dt, MAX_SUBSTEPS);
+    simClock += dt;
+    for (const p of pins) {
+      const b = p.body, v = b.velocity, fallen = pinTilt(p) < 0.6;
+      b.angularDamping = fallen ? TUNE.downAngD : TUNE.pinAngD;
+      b.linearDamping = fallen ? TUNE.downLinD : TUNE.pinLinD;
+      if (v.y > TUNE.maxUp) v.y = TUNE.maxUp;
+      const sp = v.length();
+      if (sp > TUNE.maxSpeed) v.scale(TUNE.maxSpeed / sp, v);
+    }
 
     if (rolling) {
       const ballStopped = ballBody.velocity.lengthSquared() < 0.04;
       const ballPastPins = ballBody.position.z < Z_HEAD - 4 * DZ - 0.4;
       const ballGuttered = inGutter && ballBody.position.z < -6;
+      // standing pins must be dead still (one may yet topple); fallen ones only slow
       let pinsCalm = true;
       for (const p of pins) {
-        if (p.body.velocity.lengthSquared() > 0.05 || p.body.angularVelocity.lengthSquared() > 0.1) {
-          pinsCalm = false; break;
-        }
+        const fallen = pinTilt(p) < 0.6, v2 = p.body.velocity.lengthSquared(), w2 = p.body.angularVelocity.lengthSquared();
+        if (fallen ? (v2 > 0.25 || w2 > 2.5) : (v2 > 0.03 || w2 > 0.08)) { pinsCalm = false; break; }
       }
       if ((ballStopped || ballPastPins || ballGuttered) && pinsCalm) settleTimer += dt;
       else settleTimer = Math.max(0, settleTimer - dt * 0.5);
@@ -643,6 +711,25 @@ const Scene = (() => {
     if (typeof onSettled === 'function') {
       onSettled({ down, gutter: inGutter, standing: pins.filter((p) => !p.down).map((p) => p.idx) });
     }
+  }
+
+  // Throw a ball off-screen as fast as the machine allows and report what fell.
+  // Used to tune the physics against real pinfall numbers (see tools/pinfall).
+  function simulate(o) {
+    const keep = onSettled; let res = null;
+    muted = true; onSettled = (r) => { res = r; };
+    setRack(o.standing || null); placeBall(o.aimX || 0);
+    roll({ power: o.power == null ? 0.7 : o.power, curve: o.curve || 0, spin: o.spin == null ? 0.4 : o.spin, drift: o.drift });
+    let n = 0, entryX = null, exitV = null, maxY = 0;
+    while (rolling && n++ < 1500) {
+      stepPhysics(1 / 60);
+      const bz = ballBody.position.z;
+      if (entryX == null && bz <= Z_HEAD + BALL_R + 0.07) entryX = ballBody.position.x;
+      if (exitV == null && bz <= Z_HEAD - 3 * DZ - 0.25) exitV = -ballBody.velocity.z;
+      for (const p of pins) if (p.body.position.y > maxY) maxY = p.body.position.y;
+    }
+    muted = false; onSettled = keep;
+    return { down: res ? res.down : [], gutter: res ? res.gutter : false, entryX, exitV, secs: n / 60, maxY };
   }
 
   // impact dust: a short-lived burst of glowing specks
@@ -705,13 +792,17 @@ const Scene = (() => {
       lookX = ballBody.position.x * 0.3;
       lookZ = camLookHome.z;
     }
-    posZ = Math.max(posZ, -LANE_LEN + 2.2);          // don't dive into the pit
-    lookZ = Math.max(lookZ, -LANE_LEN - 1.0);
+    posZ = Math.max(posZ, Z_HEAD + CAM.stop);        // stop short of the rack and watch it
+    lookZ = Math.max(lookZ, Z_HEAD - CAM.lookStop);
+    // as the camera pulls up, it lifts its eyes from the lane to the pins
+    const near = active ? clamp(1 - (posZ - (Z_HEAD + CAM.stop)) / 5, 0, 1) : 0;
+    const lookY = lerp(camLookHome.y, CAM.lookY, near);
     const k = Math.min(1, dt * CAM.ease);
     camPos.x += (posX - camPos.x) * k;
     camPos.z += (posZ - camPos.z) * k;
     camLook.x += (lookX - camLook.x) * k;
     camLook.z += (lookZ - camLook.z) * k;
+    camLookY += (lookY - camLookY) * k;
     // impact shake (decays fast)
     let sx = 0, sy = 0;
     if (shakeT > 0) {
@@ -720,7 +811,7 @@ const Scene = (() => {
       sx = (Math.random() - 0.5) * m; sy = (Math.random() - 0.5) * m;
     }
     camera.position.set(camPos.x + sx, camHome.y + sy, camPos.z);
-    camera.lookAt(camLook.x, camLookHome.y, camLook.z);
+    camera.lookAt(camLook.x, camLookY, camLook.z);
   }
 
   let last = 0;
@@ -742,8 +833,36 @@ const Scene = (() => {
     if (discoLights.ball) discoLights.ball.rotation.y = clockT * 0.6;
     if (rt) {
       renderer.setRenderTarget(rt); renderer.render(scene, camera);
+      if (inset) {
+        rt.viewport.set(inset.x, inset.y, inset.w, inset.h); rt.scissor.set(inset.x, inset.y, inset.w, inset.h); rt.scissorTest = true;
+        renderer.setRenderTarget(rt); renderer.render(scene, pinCam);
+        rt.scissorTest = false; rt.viewport.set(0, 0, bufW, bufH); rt.scissor.set(0, 0, bufW, bufH);
+      }
       renderer.setRenderTarget(null); renderer.render(postScene, postCam);
-    } else renderer.render(scene, camera);
+    } else {
+      renderer.render(scene, camera);
+      if (inset) {
+        renderer.setViewport(inset.x, inset.y, inset.w, inset.h); renderer.setScissor(inset.x, inset.y, inset.w, inset.h); renderer.setScissorTest(true);
+        renderer.render(scene, pinCam);
+        renderer.setScissorTest(false); renderer.setViewport(0, 0, bufW, bufH);
+      }
+    }
+  }
+
+  // The pin cam is drawn straight into the low-res picture, inside the screen
+  // rectangle of a (transparent, framed) DOM element.
+  function setInset(elm) { insetEl = elm || null; placeInset(); }
+  function placeInset() {
+    inset = null;
+    if (!insetEl || !pinCam) return;
+    const r = insetEl.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return;
+    const k = (window.devicePixelRatio || 1) / bufScale;
+    const x = Math.round(r.left * k), w = Math.round(r.width * k), h = Math.round(r.height * k);
+    const y = bufH - Math.round(r.top * k) - h;
+    if (x < 0 || y < 0 || x + w > bufW || y + h > bufH) return;
+    inset = { x, y, w, h };
+    pinCam.aspect = w / h; pinCam.updateProjectionMatrix();
   }
 
   // tone-map, then snap to a small dithered set of colours (the pixel-art pass)
@@ -790,8 +909,12 @@ const Scene = (() => {
     renderer.setSize(lowW, lowH, false);   // low-res buffer; CSS upscales (pixelated)
     canvas.style.width = (lowW * s / dpr) + 'px'; canvas.style.height = (lowH * s / dpr) + 'px';
     if (rt) rt.setSize(lowW, lowH);
+    bufW = lowW; bufH = lowH; bufScale = s;
     camera.aspect = lowW / lowH;
+    camera.fov = lowW < lowH ? 50 : 40;               // tall phones need the wider lens to keep the lane in frame
+    camLookHome.y = lowW < lowH ? -0.75 : -0.34;      // ...and look a little further down, so the pins sit clear of the scoresheet
     camera.updateProjectionMatrix();
+    placeInset();
   }
 
   function init(canvasEl, opts) {
@@ -808,9 +931,12 @@ const Scene = (() => {
     scene.background = new THREE.Color(0x120d1f);
     scene.fog = new THREE.Fog(0x1b1335, 12, LANE_LEN + 12); // hazy far layer
 
-    camera = new THREE.PerspectiveCamera(50, 1, 0.1, 80);
+    camera = new THREE.PerspectiveCamera(40, 1, 0.1, 80);
     camera.position.copy(camHome);
     camera.lookAt(camLookHome);
+    pinCam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 30);
+    pinCam.position.set(0, 1.05, Z_HEAD + 1.95);
+    pinCam.lookAt(0, 0.2, Z_HEAD - 0.38);
 
     // restrained lighting: soft fill + one warm key with gentle shadows
     scene.add(new THREE.HemisphereLight(0xe0d4e8, 0x2a1f4d, 0.4));
@@ -857,11 +983,19 @@ const Scene = (() => {
     // predicted-entry marker (a small bright ring on the pin deck)
     aimTarget = new THREE.Mesh(
       new THREE.RingGeometry(0.06, 0.10, 18),
-      new THREE.MeshBasicMaterial({ color: 0x8fe1ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0xff2f8e, transparent: true, opacity: 0.95, side: THREE.DoubleSide, fog: false })
     );
     aimTarget.rotation.x = -Math.PI / 2;
     aimTarget.position.set(0, 0.02, Z_HEAD);
     scene.add(aimTarget);
+    // how far the release may wander: a wider bar at higher power
+    aimSpread = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 0.07),
+      new THREE.MeshBasicMaterial({ color: 0xff2f8e, transparent: true, opacity: 0.8, side: THREE.DoubleSide, fog: false })
+    );
+    aimSpread.rotation.x = -Math.PI / 2;
+    aimSpread.position.set(0, 0.012, Z_HEAD + 0.26);
+    scene.add(aimSpread);
 
     setRack(null);
     placeBall(0);
@@ -875,6 +1009,8 @@ const Scene = (() => {
     init, setRack, placeBall, previewShot, roll, setBall,
     set onSettled(fn) { onSettled = fn; },
     set onImpact(fn) { onImpact = fn; },
+    set onClack(fn) { onClack = fn; },
+    simulate, TUNE, setInset, layout: placeInset,
     get isRolling() { return rolling; },
     LANE_HW,
     _pinMat: null, _ballMat: null,

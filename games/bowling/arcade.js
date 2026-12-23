@@ -1,7 +1,12 @@
 // arcade.js — Mac's repair bench. Broken cabinets roll in; open the service
-// panel and fix whatever is wrong: rewire the harness, find the blown fuses
-// with the test pulse, or tune the monitor signal. Later machines have two or
-// three faults each. Clean, fast repairs build a streak that pays more.
+// panel and fix whatever is wrong. Five different jobs, five different skills:
+//   wires   - drag each plug to its matching colour        (matching)
+//   fuses   - watch the test pulse, tap the dead ones      (observation)
+//   tune    - step two dials until the waves match         (adjusting)
+//   board   - turn the trace tiles until power reaches the chip  (routing puzzle)
+//   buttons - watch the lights, then play them back        (memory)
+// Later machines have two or three faults each. Clean, fast repairs build a
+// streak that pays more.
 (() => {
   'use strict';
   const P = PX.P, R = PX.R, M = Mini, st = Mini.st, L = window.League;
@@ -20,7 +25,8 @@
     { name: 'NEON KNIGHT', body: P.gray2, trim: P.teal3 }, { name: 'PIZZA DASH', body: P.wood4, trim: P.red3 },
     { name: 'DISCO DERBY', body: P.pink1, trim: P.gold3 }, { name: 'TURBO TOAD', body: P.green2, trim: P.gold4 },
   ];
-  const TITLE = { wires: 'REWIRE THE HARNESS', fuses: 'SWAP THE BLOWN FUSES', tune: 'TUNE THE SIGNAL' };
+  const TITLE = { wires: 'REWIRE THE HARNESS', fuses: 'SWAP THE BLOWN FUSES', tune: 'TUNE THE SIGNAL', board: 'PATCH THE CIRCUIT', buttons: 'TEST THE BUTTONS' };
+  const KINDS = ['wires', 'fuses', 'tune', 'board', 'buttons'];
 
   const S = { cab: null, earned: 0, fixed: 0, combo: 0, clock: SHIFT_MS, over: false, spark: null, shake: 0,
     mac: { text: '', mood: 'smile', t: 0 }, drag: null, sel: null, px: 0, py: 0, last: -1 };
@@ -40,16 +46,86 @@
       const n = S.fixed >= 3 ? 8 : 6, blown = shuffle(Array.from({ length: n }, (_, i) => i)).slice(0, n === 8 ? 3 : 2);
       return { type, n, blown, fixed: [], t0: st.t };
     }
+    if (type === 'board') return makeBoard();
+    if (type === 'buttons') {
+      const len = S.fixed >= 6 ? 5 : S.fixed >= 3 ? 4 : 3, seq = [];
+      while (seq.length < len) { const k = Math.floor(Math.random() * 4); if (seq.length < 2 || k !== seq[seq.length - 1] || k !== seq[seq.length - 2]) seq.push(k); }
+      return { type, seq, phase: 'show', t0: st.t + 450, shown: -1, pos: 0, press: -1, pressT: -9999, lock: 0 };
+    }
     const tf = 1 + Math.floor(Math.random() * 5), ta = 1 + Math.floor(Math.random() * 5);
     let f, a; do { f = 1 + Math.floor(Math.random() * 5); a = 1 + Math.floor(Math.random() * 5); } while (Math.abs(f - tf) + Math.abs(a - ta) < 2);
     return { type: 'tune', f, a, tf, ta, lock: 0 };
   }
+  // ---- the circuit board: a grid of copper traces, each tile turns a quarter at a tap ----
+  // a tile is four bits: which edges its trace reaches (1 up, 2 right, 4 down, 8 left)
+  const BT = 24, quarter = (m) => ((m << 1) | (m >> 3)) & 15;
+  function makeBoard() {
+    const cols = S.fixed >= 3 ? 5 : 4, rows = 3, grid = new Array(cols * rows).fill(0), at = (c, r) => r * cols + c;
+    // lay one good route from the power rail (left) to the chip (right)...
+    let r = Math.floor(Math.random() * rows); const rs = r, onPath = [];
+    for (let c = 0; c < cols; c++) {
+      grid[at(c, r)] |= 8; onPath.push(at(c, r));
+      const to = Math.random() < 0.7 ? Math.floor(Math.random() * rows) : r, d = Math.sign(to - r);
+      while (r !== to) { grid[at(c, r)] |= d > 0 ? 4 : 1; r += d; grid[at(c, r)] |= d > 0 ? 1 : 4; onPath.push(at(c, r)); }
+      grid[at(c, r)] |= 2;
+    }
+    // ...fill the rest of the board with loose bits of trace...
+    for (let i = 0; i < grid.length; i++) if (!grid[i]) { let m = pick([5, 3, 3, 7]); for (let k = Math.floor(Math.random() * 4); k > 0; k--) m = quarter(m); grid[i] = m; }
+    // ...and knock every tile on the route out of line
+    const t = { type: 'board', cols, rows, rs, re: r, grid, sol: grid.slice(), path: onPath, lit: [], ok: false, lock: 0, tap: -1, tapT: -9999 };
+    do { for (const i of onPath) { t.grid[i] = t.sol[i]; for (let k = 1 + Math.floor(Math.random() * 3); k > 0; k--) t.grid[i] = quarter(t.grid[i]); } boardFlow(t); } while (t.ok);
+    return t;
+  }
+  function boardFlow(t) {
+    const lit = new Array(t.cols * t.rows).fill(false), at = (c, r) => r * t.cols + c;
+    t.lit = lit; t.ok = false;
+    if (!(t.grid[at(0, t.rs)] & 8)) return;
+    const todo = [[0, t.rs]]; lit[at(0, t.rs)] = true;
+    while (todo.length) {
+      const [c, r] = todo.pop(), m = t.grid[at(c, r)];
+      for (const [bit, dc, dr, back] of [[1, 0, -1, 4], [2, 1, 0, 8], [4, 0, 1, 1], [8, -1, 0, 2]]) {
+        const c2 = c + dc, r2 = r + dr;
+        if (!(m & bit) || c2 < 0 || r2 < 0 || c2 >= t.cols || r2 >= t.rows) continue;
+        const j = at(c2, r2);
+        if (!lit[j] && (t.grid[j] & back)) { lit[j] = true; todo.push([c2, r2]); }
+      }
+    }
+    const end = at(t.cols - 1, t.re);
+    t.ok = lit[end] && !!(t.grid[end] & 2);
+  }
+  const boardGeo = (t) => ({ x0: Math.round(G.in.x + (G.in.w - t.cols * BT) / 2), y0: G.in.y + 7 });
+  function rotate(t, c, r) {
+    if (t.lock || c < 0 || r < 0 || c >= t.cols || r >= t.rows) return;
+    const i = r * t.cols + c;
+    t.grid[i] = quarter(t.grid[i]); t.tap = i; t.tapT = st.t; sfx('tick');
+    boardFlow(t);
+    if (t.ok) { t.lock = 1; sfx('ding'); }
+  }
+
+  // ---- the button test: the cabinet plays a pattern on its four buttons; play it back ----
+  const STEP = 430, BTN = [P.red3, P.gold3, P.green3, P.blue3], BTN_HI = [P.red5, P.gold4, P.green4, P.blue4];
+  const btnPos = (k) => ({ x: Math.round(G.in.x + G.in.w / 2 + (k - 1.5) * 38), y: G.in.y + 52 });
+  function press(t, k) {
+    if (t.lock || t.phase !== 'input') return;
+    t.press = k; t.pressT = st.t;
+    if (k === t.seq[t.pos]) {
+      sfx('note', k); t.pos++;
+      if (t.pos >= t.seq.length) { t.lock = 1; sfx('ding'); }
+    } else {
+      const b = btnPos(k); spark(b.x, b.y);
+      t.pos = 0; t.phase = 'show'; t.t0 = st.t + 750; t.shown = -1;      // wrong: the machine plays it again
+    }
+  }
+
   function newCab() {
     let k; do { k = Math.floor(Math.random() * CABS.length); } while (k === S.last);
     S.last = k;
     let count = S.fixed < 2 ? 1 : S.fixed < 6 ? 2 : 3;
     if (EV && EV.id === 'tourney') count = S.fixed < 4 ? 2 : 3;          // tournament machines: never an easy one
-    let types = shuffle(['wires', 'fuses', 'tune']).slice(0, count);
+    let types = shuffle(KINDS.slice()).slice(0, count);
+    // never the same single job twice running: every shift should show off the bench
+    if (count === 1 && types[0] === S.lastKind) types = [pick(KINDS.filter((k) => k !== S.lastKind))];
+    S.lastKind = types[0];
     if (EV && EV.id === 'blackout' && !types.includes('fuses')) types[0] = 'fuses';   // the storm got every fuse box
     S.cab = { spec: CABS[k], types, tasks: null, ti: 0, clean: true, phase: 'in', t: 0, work: 0, flash: 0 };
     S.drag = S.sel = null;
@@ -252,6 +328,53 @@
         if (lit) PX.glow(c, f.x, f.y, 13, fixed ? '#6dd169' : '#ffd13d', 0.4);
       }
       PX.textC(c, 'WATCH THE PULSE - DEAD FUSES STAY DARK', q.x + q.w / 2, q.y + q.h - 8, '#6dd169', 3);
+    } else if (t.type === 'board') {
+      const g = boardGeo(t), mid = BT / 2, done = t.ok;
+      // power rail on the left, the chip it has to reach on the right
+      const sy = g.y0 + t.rs * BT + mid, ey = g.y0 + t.re * BT + mid, ex = g.x0 + t.cols * BT;
+      const live = !!(t.grid[t.rs * t.cols] & 8);
+      R(c, g.x0 - 18, sy - 9, 14, 18, '#120d1f'); R(c, g.x0 - 17, sy - 8, 12, 16, P.gold2); R(c, g.x0 - 17, sy - 8, 12, 2, P.gold4);
+      for (const [i, j] of [[2, 0], [1, 1], [0, 2], [1, 2], [2, 2], [1, 3], [0, 4]]) R(c, g.x0 - 13 + i * 2, sy - 5 + j * 2, 2, 2, '#120d1f');
+      R(c, g.x0 - 4, sy - 2, 4, 4, live ? P.gold4 : '#2c9150');
+      R(c, ex + 4, ey - 11, 16, 22, '#120d1f'); R(c, ex + 5, ey - 10, 14, 20, done ? P.green3 : '#2b2940'); R(c, ex + 5, ey - 10, 14, 1, done ? P.green4 : '#45435a');
+      for (let k = 0; k < 4; k++) { R(c, ex + 2, ey - 8 + k * 5, 3, 2, P.gray4); R(c, ex + 19, ey - 8 + k * 5, 3, 2, P.gray4); }
+      R(c, ex + 9, ey - 3, 6, 6, done ? P.white : (Math.floor(now / 400) % 2 ? P.red4 : P.red2));
+      R(c, ex, ey - 2, 4, 4, done ? P.green4 : '#2c9150');
+      if (done) PX.glow(c, ex + 12, ey, 22, '#6dd169', 0.5);
+      for (let r = 0; r < t.rows; r++) for (let q2 = 0; q2 < t.cols; q2++) {
+        const i = r * t.cols + q2, m = t.grid[i], x = g.x0 + q2 * BT, y = g.y0 + r * BT, on = t.lit[i];
+        const flash = t.tap === i && now - t.tapT < 140;
+        R(c, x, y, BT - 1, BT - 1, '#120d1f'); R(c, x + 1, y + 1, BT - 3, BT - 3, flash ? '#1c5a42' : '#0f2f24');
+        R(c, x + 1, y + 1, BT - 3, 1, '#184a38');
+        const col = done ? P.green4 : on ? P.gold3 : '#3b7f5c', hi = done ? P.white : on ? P.gold4 : '#56a57c';
+        if (m & 1) { R(c, x + mid - 3, y + 1, 5, mid - 1, col); R(c, x + mid - 3, y + 1, 1, mid - 1, hi); }
+        if (m & 4) { R(c, x + mid - 3, y + mid, 5, mid - 2, col); R(c, x + mid - 3, y + mid, 1, mid - 2, hi); }
+        if (m & 8) { R(c, x + 1, y + mid - 3, mid - 1, 5, col); R(c, x + 1, y + mid - 3, mid - 1, 1, hi); }
+        if (m & 2) { R(c, x + mid, y + mid - 3, mid - 2, 5, col); R(c, x + mid, y + mid - 3, mid - 2, 1, hi); }
+        R(c, x + mid - 4, y + mid - 4, 7, 7, col); R(c, x + mid - 2, y + mid - 2, 3, 3, '#120d1f'); R(c, x + mid - 4, y + mid - 4, 7, 1, hi);
+      }
+      if (done && Math.floor(now / 110) % 2) { R(c, q.x + q.w / 2 - 34, q.y + 38, 68, 11, '#120d1f'); PX.textC(c, 'POWER RESTORED', q.x + q.w / 2, q.y + 41, P.green4, 3); }
+      PX.textC(c, 'TURN THE TILES - GET POWER TO THE CHIP', q.x + q.w / 2, q.y + q.h - 8, '#6dd169', 3);
+    } else if (t.type === 'buttons') {
+      const showing = t.phase === 'show', i = showing ? Math.floor((now - t.t0) / STEP) : -1;
+      const litShow = showing && i >= 0 && i < t.seq.length && (now - t.t0) % STEP < STEP * 0.68 ? t.seq[i] : -1;
+      // status strip: whose turn, and how far along
+      R(c, q.x + 6, q.y + 5, q.w - 12, 15, '#120d1f'); R(c, q.x + 7, q.y + 6, q.w - 14, 13, '#0b1f1a');
+      const label = t.lock ? 'ALL GOOD' : showing ? 'WATCH' : 'YOUR TURN';
+      PX.text(c, label, q.x + 12, q.y + 10, t.lock ? P.green4 : showing ? (Math.floor(now / 260) % 2 ? P.gold3 : P.gold2) : P.green4, 3);
+      for (let k = 0; k < t.seq.length; k++) {
+        const px = q.x + q.w - 14 - (t.seq.length - 1 - k) * 9;
+        R(c, px, q.y + 9, 7, 7, '#120d1f'); R(c, px + 1, q.y + 10, 5, 5, k < t.pos ? P.green3 : showing && k === i ? P.gold3 : '#1c5a42');
+      }
+      for (let k = 0; k < 4; k++) {
+        const b = btnPos(k), on = litShow === k || (t.press === k && now - t.pressT < 190), dn = on ? 2 : 0;
+        PX.disc(c, b.x, b.y + 4, 17, '#120d1f'); PX.disc(c, b.x, b.y + 3, 16, P.gray2); PX.disc(c, b.x, b.y + 2, 16, P.gray4);
+        PX.disc(c, b.x, b.y + 1 + dn, 13, '#120d1f');
+        PX.disc(c, b.x, b.y + dn, 12, on ? BTN_HI[k] : PX.dark(BTN[k], 0.42));
+        PX.disc(c, b.x - 3, b.y - 3 + dn, 4, on ? PX.lite(BTN_HI[k], 0.45) : PX.dark(BTN[k], 0.2));
+        if (on) PX.glow(c, b.x, b.y, 24, BTN[k], 0.3);
+      }
+      PX.textC(c, 'WATCH THE LIGHTS, THEN PLAY THEM BACK', q.x + q.w / 2, q.y + q.h - 8, '#6dd169', 3);
     } else {
       const u = TUNE();
       R(c, u.sx - 1, u.sy - 1, u.sw + 2, u.sh + 2, '#120d1f'); R(c, u.sx, u.sy, u.sw, u.sh, '#0b1f1a');
@@ -290,7 +413,12 @@
       else if (c.phase === 'work') {
         c.work += dt;
         const t = c.tasks[c.ti];
-        if (t && t.type === 'tune' && t.lock) { t.lock += dt; if (t.lock > 520) taskDone(); }
+        if (t && t.lock) { t.lock += dt; if (t.lock > (t.type === 'tune' ? 520 : 460)) taskDone(); }
+        else if (t && t.type === 'buttons' && t.phase === 'show') {
+          const i = Math.floor((st.t - t.t0) / STEP);
+          if (i >= t.seq.length) { t.phase = 'input'; t.pos = 0; }
+          else if (i >= 0 && i !== t.shown) { t.shown = i; sfx('note', t.seq[i]); }
+        }
       }
       else if (c.phase === 'fixed' && c.t >= 850) { c.phase = 'out'; c.t = 0; }
       else if (c.phase === 'out' && c.t >= 320) newCab();
@@ -365,6 +493,11 @@
           return;
         }
       }
+    } else if (t.type === 'board') {
+      const g = boardGeo(t);
+      rotate(t, Math.floor((x - g.x0) / BT), Math.floor((y - g.y0) / BT));
+    } else if (t.type === 'buttons') {
+      for (let k = 0; k < 4; k++) { const b = btnPos(k); if (Math.hypot(x - b.x, y - b.y) <= 18) { press(t, k); return; } }
     } else if (!t.lock) {
       for (const b of tuneBtns()) if (M.hit(b, x, y, 3)) { turn(t, b.k, b.d); return; }
     }
@@ -383,7 +516,9 @@
     if (h && h.side !== d.side && !t.done[h.col]) { S.sel = null; attempt(d, h); }
   }
   function key(k) {
-    const t = task(); if (!t || t.type !== 'tune') return false;
+    const t = task(); if (!t) return false;
+    if (t.type === 'buttons' && k >= '1' && k <= '4') { press(t, +k - 1); return; }
+    if (t.type !== 'tune') return false;
     if (k === 'arrowleft') turn(t, 0, -1); else if (k === 'arrowright') turn(t, 0, 1);
     else if (k === 'arrowdown') turn(t, 1, -1); else if (k === 'arrowup') turn(t, 1, 1);
     else return false;
@@ -413,11 +548,12 @@
       notes: EV ? [[EV.icon, EV.name, EV.desc + ' Pay x' + EV.pay + '.']] : [],
       quote: EV && EV.id === 'blackout' ? 'Lightning hit the pole out back. Every fuse box in here is cooked.'
         : EV && EV.id === 'tourney' ? 'Regional high-score qualifier this weekend. These have to be PERFECT, and we are short on time.'
-        : 'Three kinds of broken in this arcade. You will meet all of them tonight.',
-      steps: [['bolt', '<b>Wires:</b> drag each plug to its matching colour.'], ['bang', '<b>Fuses:</b> watch the test pulse. Tap the ones that stay dark.'],
-        ['gear', '<b>Signal:</b> step the two dials until the waves match.'], ['coin', 'Clean, fast repairs build a streak. Sparks cost 2 seconds.']],
+        : 'Five kinds of broken in this arcade. Every machine is a different headache.',
+      steps: [['bolt', '<b>Wires:</b> drag each plug to its colour.'], ['bang', '<b>Fuses:</b> tap the ones the pulse leaves dark.'],
+        ['gear', '<b>Signal:</b> step the dials until the waves match.'], ['chip', '<b>Circuit:</b> turn tiles until power reaches the chip.'],
+        ['pad', '<b>Buttons:</b> watch the lights, then play them back.'], ['coin', 'Clean, fast repairs build a streak. Sparks cost 2 seconds.']],
       onStart: () => { newCab(); macSay('First one is rolling in.', 'smile'); } });
-    window.__ar = { S, G, task, down, up, move, end, wy, wxL, wxR, fusePos, turn, EV, SHIFT_MS };
+    window.__ar = { S, G, task, down, up, move, end, wy, wxL, wxR, fusePos, turn, EV, SHIFT_MS, KINDS, makeTask, boardGeo, BT, rotate, btnPos, press, STEP };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

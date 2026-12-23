@@ -25,6 +25,18 @@
 .frame .bl { font-weight: 700; color: var(--cream); }
 .frame .ll { color: var(--pink); font-weight: 700; }
 .frame .ll:empty { display: none; }
+/* the pin cam: an empty framed window; scene3d.js paints the close-up behind it */
+.pincam {
+  position: fixed; z-index: 5; pointer-events: none;
+  top: calc(var(--u) * 46 + var(--sat)); right: calc(var(--u) * 8 + var(--sar));
+  width: calc(var(--u) * 92); height: calc(var(--u) * 52);
+  box-shadow: 0 0 0 var(--u) var(--ink), 0 0 0 calc(var(--u) * 2) #5a4a8c, 0 0 0 calc(var(--u) * 3) var(--ink);
+}
+.pincam span {
+  position: absolute; left: 0; top: 0; padding: calc(var(--u) * 1.5) calc(var(--u) * 2.5);
+  font: 400 var(--p) 'Press Start 2P', monospace; text-transform: uppercase; line-height: 1;
+  color: var(--gold); background: rgba(18, 13, 31, .82);
+}
 .topbar .px-btn { margin: var(--u); }
 
 /* ---------- bottom: shot setup ---------- */
@@ -87,4 +99,9 @@
   .sliders { grid-template-columns: 1fr; }
   .hint { bottom: calc(var(--u) * 132 + var(--sab)); }
   .frame { top: calc(var(--u) * 78 + var(--sat)); }
+  .pincam { top: calc(var(--u) * 98 + var(--sat)); right: calc(var(--u) * 6 + var(--sar)); width: calc(var(--u) * 84); height: calc(var(--u) * 48); }
+}
+/* landscape: the frame chip steps aside so nothing sits between you and the pins */
+@media (min-aspect-ratio: 1/1) {
+  .frame { left: calc(var(--u) * 8 + var(--sal)); transform: none; }
 }

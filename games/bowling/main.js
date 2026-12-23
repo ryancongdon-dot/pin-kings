@@ -533,7 +533,8 @@
     UI.win({ title: 'How to play', icon: 'chat', body: '<div class="help">' +
       '<p><b>Walk</b> with <span class="k">A</span> <span class="k">D</span> or the arrow keys, or tap where you want to go. Press <span class="k">E</span> or tap a person to talk.</p>' +
       '<p><b>Each week</b> you get two free shifts. Spend them at Rosa\'s pizza counter or Mac\'s repair bench for cash, then bowl <b>league night</b> at the lanes.</p>' +
-      '<p><b>Bowling:</b> set your aim, power, curve and spin. The line on the lane shows the shot. Beat the other team\'s score to win the night. Side bets pay extra, win or lose.</p>' +
+      '<p><b>Bowling:</b> set your aim, power, curve and spin. The line on the lane shows the shot, and the pin cam shows where it will arrive. Aim for the <b>pocket</b>, just beside the head pin; hitting it dead centre leaves pins standing. More power hits harder but drifts further off the line. Beat the other team\'s score to win the night. Side bets pay extra, win or lose.</p>' +
+      '<p><b>Quests</b> count what you do <b>after</b> you are asked. One game or shift pays off one step.</p>' +
       '<p><b>Lanes change</b> from week to week. Dry boards hook more, fresh oil hooks less. A practice game shows you how they play.</p>' +
       '<p><b>Cash</b> buys better balls from Sal and renovations from Gus, and pays down the bank note. Every renovation changes the alley and comes with a perk.</p>' +
       '<p><b>People</b> with a <b>!</b> over their head have something for you. Your <b>journal</b> (<span class="k">J</span> or the book button) tracks the story, quests and everything you have collected.</p>' +
