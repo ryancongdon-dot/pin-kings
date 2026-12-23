@@ -17,6 +17,11 @@
   // some weeks the bench is different: storm damage, or a tournament to get ready for
   const EV = (L && L.event && L.event.kind === 'repair') ? L.event : null;
   const SHIFT_MS = EV && EV.id === 'tourney' ? 65000 : 80000;
+  // every dollar figure lives in League.PAY; your rank with Mac sets how broken the machines are
+  const PAYS = (L && L.PAY) ? L.PAY.repair : { base: 1, perFault: 1, speedMax: 1, comboMax: 2, good: 35 };
+  const JOB = L && L.job ? L.job('repair') : { rank: 1, heat: 0, name: '' };
+  const HEAT = JOB.heat;                    // 0..7: machines arrive as if you had already fixed this many
+  const done = () => S.fixed + HEAT;        // how far up the difficulty ramp the next job sits
   const WIRE = [P.red3, P.blue3, P.green3, P.gold3, P.plum3, P.teal3];
   const WIRE_HI = [P.red5, P.blue4, P.green4, P.gold4, P.plum4, P.teal4];
   const CABS = [
@@ -37,18 +42,18 @@
   // ---------- tasks ----------
   function makeTask(type) {
     if (type === 'wires') {
-      const n = clamp(3 + Math.floor(S.fixed / 2), 3, 6), cols = shuffle([0, 1, 2, 3, 4, 5]).slice(0, n);
+      const n = clamp(3 + Math.floor(done() / 2), 3, 6), cols = shuffle([0, 1, 2, 3, 4, 5]).slice(0, n);
       let right = shuffle(cols.slice());
       if (right.every((c, i) => c === cols[i])) right.reverse();
       return { type, n, left: cols, right, done: {} };
     }
     if (type === 'fuses') {
-      const n = S.fixed >= 3 ? 8 : 6, blown = shuffle(Array.from({ length: n }, (_, i) => i)).slice(0, n === 8 ? 3 : 2);
+      const n = done() >= 3 ? 8 : 6, blown = shuffle(Array.from({ length: n }, (_, i) => i)).slice(0, n === 8 ? 3 : 2);
       return { type, n, blown, fixed: [], t0: st.t };
     }
     if (type === 'board') return makeBoard();
     if (type === 'buttons') {
-      const len = S.fixed >= 6 ? 5 : S.fixed >= 3 ? 4 : 3, seq = [];
+      const len = done() >= 10 ? 6 : done() >= 6 ? 5 : done() >= 3 ? 4 : 3, seq = [];
       while (seq.length < len) { const k = Math.floor(Math.random() * 4); if (seq.length < 2 || k !== seq[seq.length - 1] || k !== seq[seq.length - 2]) seq.push(k); }
       return { type, seq, phase: 'show', t0: st.t + 450, shown: -1, pos: 0, press: -1, pressT: -9999, lock: 0 };
     }
@@ -120,7 +125,7 @@
   function newCab() {
     let k; do { k = Math.floor(Math.random() * CABS.length); } while (k === S.last);
     S.last = k;
-    let count = S.fixed < 2 ? 1 : S.fixed < 6 ? 2 : 3;
+    let count = done() < 2 ? 1 : done() < 6 ? 2 : 3;
     if (EV && EV.id === 'tourney') count = S.fixed < 4 ? 2 : 3;          // tournament machines: never an easy one
     let types = shuffle(KINDS.slice()).slice(0, count);
     // never the same single job twice running: every shift should show off the bench
@@ -144,7 +149,7 @@
     if (c.ti >= c.tasks.length) {
       const secs = c.work / 1000, n = c.tasks.length;
       if (c.clean) S.combo++;
-      const pay = 1 + n + clamp(Math.round((n * 7 - secs) / 5), 0, 1) + Math.min(2, Math.floor(S.combo / 2));
+      const pay = PAYS.base + PAYS.perFault * n + clamp(Math.round((n * 7 - secs) / 5), 0, PAYS.speedMax) + Math.min(PAYS.comboMax, Math.floor(S.combo / 2));
       S.earned += pay; S.fixed++;
       c.phase = 'fixed'; c.t = 0; c.flash = 200;
       M.float(G.cx + 36, G.cab.y - 4, '+$' + pay, P.gold3, 5); sfx('coin'); sfx('ding');
@@ -531,11 +536,11 @@
     const mult = L ? L.repairMult() : 1;
     let pay = Math.round(S.earned * mult);
     const rows = [['Fixed ' + S.fixed + ' machines', 'Repair pay $' + S.earned]];
-    if (mult > 1) rows.push(['Busy-arcade bonus', '+$' + (pay - S.earned)]);
+    if (mult > 1) rows.push(['Rank and busy-arcade bonus', '+$' + (pay - S.earned)]);
     if (EV && EV.pay > 1) { const extra = Math.round(pay * (EV.pay - 1)); rows.push([EV.name, '+$' + extra]); pay += extra; }
     const great = S.fixed >= 7, ok = S.fixed >= 4;
     const record = (paid) => { L.bump('cabs', S.fixed); L.maxStat('bestCabs', S.fixed); L.maxStat('bestRepair', paid); };
-    M.finish({ kind: 'repair', from: 'mac', who: 'mac', whoName: 'Mac', title: 'Shift over', pay, good: 35, rows, record,
+    M.finish({ kind: 'repair', from: 'mac', who: 'mac', whoName: 'Mac', title: 'Shift over', pay, good: PAYS.good, rows, record,
       mood: great ? 'happy' : ok ? 'smile' : 'neutral',
       quote: great ? 'You sure you have never done this before?' : ok ? 'Solid work. The floor is humming again.' : 'Stubborn machines tonight. It happens.' });
   }
@@ -545,7 +550,7 @@
       () => UI.confirm('Clock out early?', 'You keep what you have earned so far. The shift still counts.', 'Clock out', 'Keep working', end));
     M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, move, up, key, bars: ['#1a1530', '#1a1528'] });
     M.brief({ title: EV ? EV.name : 'Repair bench', icon: 'wrench', who: 'mac', from: 'mac',
-      notes: EV ? [[EV.icon, EV.name, EV.desc + ' Pay x' + EV.pay + '.']] : [],
+      notes: (JOB.name ? [['star', 'Rank ' + JOB.rank + ': ' + JOB.name, (JOB.bonus ? 'Shift pay +' + JOB.bonus + '%. ' : '') + (HEAT ? 'Machines come in with more wrong with them.' : 'Fix cabinets to rank up: tougher machines, better pay.')]] : []).concat(EV ? [[EV.icon, EV.name, EV.desc + ' Pay x' + EV.pay + '.']] : []),
       quote: EV && EV.id === 'blackout' ? 'Lightning hit the pole out back. Every fuse box in here is cooked.'
         : EV && EV.id === 'tourney' ? 'Regional high-score qualifier this weekend. These have to be PERFECT, and we are short on time.'
         : 'Five kinds of broken in this arcade. Every machine is a different headache.',

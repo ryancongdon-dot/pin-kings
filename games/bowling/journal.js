@@ -169,8 +169,8 @@ const Journal = (() => {
     ]));
     const right = h('div');
     right.appendChild(sect('THE ALLEY', [
-      ['Pizza shifts', L.jobs.pizza || 0], ['Pizzas served', v('pies')], ['Perfect pizzas', v('perfect')], ['Best pizza shift', v('bestPizza') ? money(v('bestPizza')) : '-'],
-      ['Repair shifts', L.jobs.repair || 0], ['Cabinets fixed', v('cabs')], ['Most in one shift', v('bestCabs') || '-'], ['Best repair shift', v('bestRepair') ? money(v('bestRepair')) : '-'],
+      ['Rank with Rosa', L.job('pizza').rank + '. ' + L.job('pizza').name], ['Pizza shifts', L.jobs.pizza || 0], ['Pizzas served', v('pies')], ['Perfect pizzas', v('perfect')], ['Best pizza shift', v('bestPizza') ? money(v('bestPizza')) : '-'],
+      ['Rank with Mac', L.job('repair').rank + '. ' + L.job('repair').name], ['Repair shifts', L.jobs.repair || 0], ['Cabinets fixed', v('cabs')], ['Most in one shift', v('bestCabs') || '-'], ['Best repair shift', v('bestRepair') ? money(v('bestRepair')) : '-'],
     ]));
     right.appendChild(sect('MONEY', [['Earned, all time', money(v('earned'))], ['Paid on the note', money(L.notePaid)], ['Renovations', Object.keys(L.upgrades).length + ' / ' + L.upgradeCatalog().length]]));
     two.appendChild(right);
