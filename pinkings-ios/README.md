@@ -27,7 +27,7 @@ Apple ties an app to a person or company, so these steps need your account.
 1. **Join the Apple Developer Program** at developer.apple.com/programs.
    It costs 99 USD per year and approval can take a day or two.
 2. **Pick a bundle ID.** This is the app's permanent internal name, written
-   backwards like a web address, for example `com.yourname.pinkings`.
+   backwards like a web address. This app uses `com.rhinoforge.pinkings`.
    Register it at developer.apple.com/account under
    Certificates, IDs & Profiles > Identifiers > + > App IDs > App.
 3. **Create the app record** at appstoreconnect.apple.com: Apps > + > New App.
@@ -40,19 +40,19 @@ Apple ties an app to a person or company, so these steps need your account.
    Give it the **Admin** role. Download the `.p8` file (you can only download it
    once) and note the **Key ID** and the **Issuer ID** shown on that page.
 5. **Find your Team ID** at developer.apple.com/account under Membership details.
-6. **Add five secrets to the GitHub repository**: Settings > Secrets and variables >
+6. **Add five secrets to this GitHub repository** (`pin-kings`, not the old `games` one): Settings > Secrets and variables >
    Actions > New repository secret.
 
    | Name | Value |
    | --- | --- |
    | `APPLE_TEAM_ID` | the 10-character Team ID |
-   | `IOS_BUNDLE_ID` | the bundle ID from step 2 |
+   | `IOS_BUNDLE_ID` | `com.rhinoforge.pinkings` |
    | `ASC_KEY_ID` | the Key ID from step 4 |
    | `ASC_ISSUER_ID` | the Issuer ID from step 4 |
    | `ASC_KEY_P8` | the whole text of the `.p8` file, including the BEGIN and END lines |
 
 7. **Start a build.** On GitHub: Releases > Draft a new release > Choose a tag >
-   type `ios-1.0.0` > Create new tag, target the branch the game is on > Publish.
+   type `ios-1.0.0` > Create new tag, target `main` > Publish.
    The "iOS app" workflow under the Actions tab does the rest (about 15 minutes).
 8. **Test it.** The build appears in App Store Connect under TestFlight after
    Apple finishes processing it. Install the TestFlight app on your iPhone and

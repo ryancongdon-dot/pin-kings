@@ -16,7 +16,7 @@ name: iOS app
 
 on:
   push:
-    branches: ['claude/lucid-rubin-466u6a', 'main']
+    branches: ['main']
     paths: ['pinkings-ios/**', 'games/bowling/**', '.github/workflows/ios.yml']
     tags: ['ios-*']
   workflow_dispatch:
