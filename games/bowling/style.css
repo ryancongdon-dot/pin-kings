@@ -105,3 +105,7 @@
 @media (min-aspect-ratio: 1/1) {
   .frame { left: calc(var(--u) * 8 + var(--sal)); transform: none; }
 }
+
+/* Sal's clinic: the star row on a drill's result card */
+.drill-stars { display: flex; justify-content: center; gap: calc(var(--u) * 4); margin: calc(var(--u) * 3) 0 calc(var(--u) * 4); }
+.drill-stars .off { opacity: .22; filter: grayscale(1); }

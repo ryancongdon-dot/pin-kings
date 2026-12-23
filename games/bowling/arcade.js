@@ -144,7 +144,7 @@
     if (c.ti >= c.tasks.length) {
       const secs = c.work / 1000, n = c.tasks.length;
       if (c.clean) S.combo++;
-      const pay = 2 + 2 * n + clamp(Math.round((n * 7 - secs) / 3), 0, 2) + Math.min(3, S.combo);
+      const pay = 1 + n + clamp(Math.round((n * 7 - secs) / 5), 0, 1) + Math.min(2, Math.floor(S.combo / 2));
       S.earned += pay; S.fixed++;
       c.phase = 'fixed'; c.t = 0; c.flash = 200;
       M.float(G.cx + 36, G.cab.y - 4, '+$' + pay, P.gold3, 5); sfx('coin'); sfx('ding');
@@ -535,7 +535,7 @@
     if (EV && EV.pay > 1) { const extra = Math.round(pay * (EV.pay - 1)); rows.push([EV.name, '+$' + extra]); pay += extra; }
     const great = S.fixed >= 7, ok = S.fixed >= 4;
     const record = (paid) => { L.bump('cabs', S.fixed); L.maxStat('bestCabs', S.fixed); L.maxStat('bestRepair', paid); };
-    M.finish({ kind: 'repair', from: 'mac', who: 'mac', whoName: 'Mac', title: 'Shift over', pay, good: 55, rows, record,
+    M.finish({ kind: 'repair', from: 'mac', who: 'mac', whoName: 'Mac', title: 'Shift over', pay, good: 35, rows, record,
       mood: great ? 'happy' : ok ? 'smile' : 'neutral',
       quote: great ? 'You sure you have never done this before?' : ok ? 'Solid work. The floor is humming again.' : 'Stubborn machines tonight. It happens.' });
   }

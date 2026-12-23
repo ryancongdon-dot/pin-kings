@@ -25,6 +25,11 @@ week you get two free shifts and then league night:
 - **Lane conditions** change week to week (dry boards hook more, fresh oil hooks
   less), every league night carries two **side bets**, and Vale's hired professional
   can be challenged once a week for money off the note.
+- **Sal's clinic** (talk to Sal): forty set pin layouts on the practice lane, in five
+  tiers, with three stars each. Single pins, buckets, splits, pick shots, drills with
+  the guide line switched off, random leaves on a shot clock and strikes on demand.
+  It is free and does not use a shift. Stars open the harder tiers and earn a spare
+  ball, steadier hands and a diploma for the shelf.
 - **Quests.** Gus, Rosa, Mac, Sal and June the reporter each have a story of their
   own. They unlock new pizza toppings and the Daily Special, a working claw machine
   with eight prizes to collect, a gift ball, trophies for the shelf and perks.
@@ -32,8 +37,10 @@ week you get two free shifts and then league night:
   health inspection, storm damage, tournament prep, finals night.
 - **The journal** (the book button, or `J`) tracks the story, quests, everyone you
   have met, your collection, newspaper clippings and a record book.
-- **Money** goes to bowling balls (weight and hook change the physics), to five
-  renovations that visibly change the alley and pay you back, and to the bank note.
+- **Money** is tight on purpose. It goes to bowling balls (weight, hook and how true
+  the ball runs all change the physics; the best ones cost thousands), to nine
+  renovations that pay you back, five of which visibly change the alley, and to the
+  bank note.
 - **Seasons** are six weeks. Cash, balls and renovations carry over, and the league
   gets tougher each season. The game keeps going after the story ends.
 

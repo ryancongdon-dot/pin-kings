@@ -107,6 +107,7 @@ const Journal = (() => {
     ['claw', 'claw', 'The Golden Claw', 'Found in the gearbox. Spray-painted by Mac.', () => L.hasItem('trophy:claw')],
     ['press', 'paper', 'Press pass', 'Honorary. Not valid at zoning meetings.', () => L.hasItem('trophy:press')],
     ['faithful', 'ball', 'Old Faithful', "Sal's ball from the 1991 final.", () => L.hasItem('trophy:faithful')],
+    ['clinic', 'target', 'Clinic diploma', 'Ninety stars at the practice lane. Signed "S." and nothing else.', () => L.hasItem('trophy:clinic')],
     ['deed', 'star', 'The deed', 'Strike Valley Lanes. Two owners.', () => S.ch >= 6],
   ];
   function stuff(el) {
@@ -163,6 +164,7 @@ const Journal = (() => {
       ['Best league game', L.best || '-'], ['Best game anywhere', v('high') || '-'], ['Games bowled', v('games')],
       ['Strikes', v('strikes')], ['Spares', v('spares')], ['Longest strike run', v('maxStreak')], ['Gutter balls', v('gutters')],
       ['Wins over Dutch', L.boss.wins],
+      ['Clinic stars', L.drillStars() + ' / 120'], ['Drills bowled', v('drills')],
     ]));
     const right = h('div');
     right.appendChild(sect('THE ALLEY', [
