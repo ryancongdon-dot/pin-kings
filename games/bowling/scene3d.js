@@ -71,7 +71,9 @@ const Scene = (() => {
     maxUp: 2.2, maxSpeed: 13,         // pins hop and scatter; they never rocket into the ceiling
   };
   let muted = false;                // true while measuring throws off-screen
-  const driftSigma = (power) => SHOT.driftMin + (SHOT.driftMax - SHOT.driftMin) * power * power;
+  let guide = true;                // the drawn line; Sal's no-line drills switch it off
+  let driftK = 1;                  // steadier hands (Sal's clinic) shrink the drift
+  const driftSigma = (power) => driftK * (SHOT.driftMin + (SHOT.driftMax - SHOT.driftMin) * power * power);
   // a bell-curve random number, clipped so a throw is never absurdly unlucky
   function gauss() { let u = 0; for (let i = 0; i < 4; i++) u += Math.random(); return clamp((u - 2) * 1.732, -2.2, 2.2); }
 
@@ -549,9 +551,9 @@ const Scene = (() => {
     ballBody.quaternion.set(0, 0, 0, 1);
     ballBody.sleepState = 0;
     if (typeof ballBody.wakeUp === 'function') ballBody.wakeUp();
-    aimLine.visible = true;
-    if (aimTarget) aimTarget.visible = true;
-    if (aimSpread) aimSpread.visible = true;
+    aimLine.visible = guide;
+    if (aimTarget) aimTarget.visible = guide;
+    if (aimSpread) aimSpread.visible = guide;
   }
 
   // ---- the kinematic curve ----
@@ -592,15 +594,15 @@ const Scene = (() => {
     ballBody.position.set(x, BALL_R, 0.15);
     const pts = pathPoints(x, curve, spin);
     aimLine.geometry.setFromPoints(pts);
-    aimLine.visible = true;
+    aimLine.visible = guide;
     if (aimTarget) {
       const end = pts[pts.length - 1];
       aimTarget.position.set(end.x, 0.02, end.z);
-      aimTarget.visible = true;
+      aimTarget.visible = guide;
       if (aimSpread) {
         aimSpread.position.set(end.x, 0.012, Z_HEAD + 0.26);
         aimSpread.scale.x = 2 * (1.6 * driftSigma(power == null ? 0.7 : clamp(power, 0, 1)) + 0.012);
-        aimSpread.visible = true;
+        aimSpread.visible = guide;
       }
     }
   }
@@ -615,6 +617,7 @@ const Scene = (() => {
     ballBody.mass = lb * 0.4536 * BALL_K;
     if (ballBody.type === CANNON.Body.DYNAMIC) ballBody.updateMassProperties();
     hookScale = (opts.hook != null) ? opts.hook : 1;
+    driftK = (opts.steady != null) ? opts.steady : 1;
     if (opts.color != null && ballMesh) ballMesh.material.color.setHex(opts.color);
   }
 
@@ -1038,7 +1041,7 @@ const Scene = (() => {
   }
 
   return {
-    init, setRack, placeBall, previewShot, roll, setBall,
+    init, setRack, placeBall, previewShot, roll, setBall, setGuide(on) { guide = !!on; },
     set onSettled(fn) { onSettled = fn; },
     set onImpact(fn) { onImpact = fn; },
     set onClack(fn) { onClack = fn; },

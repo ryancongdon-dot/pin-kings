@@ -18,13 +18,23 @@
   const MODE = new URLSearchParams(window.location.search).get('mode');
   const PRACTICE = MODE === 'practice';
   const CHALLENGE = MODE === 'challenge' && !!(L && L.challenge);
-  const night = () => ((PRACTICE || !L) ? null : CHALLENGE ? L.challenge : MODE === 'challenge' ? null : L.activeNight());
+  // lanes.html?mode=drill&id=p7 is one of Sal's clinic drills: a set layout, a few balls, up to three stars
+  const DRILL = (() => {
+    if (MODE !== 'drill' || !L) return null;
+    const d = L.drill(new URLSearchParams(window.location.search).get('id'));
+    return d && d.open ? d : null;
+  })();
+  const DR = { i: 0, hits: 0, marks: [], racks: null, left: 0, timer: null };     // this run of the drill
+  const night = () => ((PRACTICE || MODE === 'drill' || !L) ? null : CHALLENGE ? L.challenge : MODE === 'challenge' ? null : L.activeNight());
   const RIVAL = () => { const n = night(); return (n && window.Story) ? Story.rivalOf(n.opp) : null; };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const $ = (id) => document.getElementById(id);
   const sfx = (n, a) => { if (window.GameAudio) GameAudio.play(n, a); };
-  const leave = () => { if (window.UI) UI.go('index.html'); else window.location.href = 'index.html'; };
+  const leave = () => {
+    if (DRILL) { sessionStorage.setItem('pk_from', 'sal'); sessionStorage.setItem('pk_open', 'clinic'); }
+    if (window.UI) UI.go('index.html'); else window.location.href = 'index.html';
+  };
 
   // ---------- game state ----------
   const G = {
@@ -122,6 +132,7 @@
   const CW = 19, CH = 24, C10 = 27;
   function renderSheet() {
     const cv = el.sheet; if (!cv) return;
+    if (DRILL) { renderDrillSheet(cv); return; }
     const W = CW * 9 + C10 + 1;
     if (cv.width !== W) { cv.width = W; cv.height = CH; cv.style.width = 'calc(var(--u) * ' + W + ')'; cv.style.height = 'calc(var(--u) * ' + CH + ')'; }
     const c = cv.getContext('2d');
@@ -147,6 +158,102 @@
     PX.R(c, W - 1, 0, 1, CH, '#9c7f63');
     if (el.total) el.total.textContent = gameTotal();
   }
+  // a drill's sheet: one box per ball, filled when it did the job, with the star marks under it
+  function renderDrillSheet(cv) {
+    const n = DRILL.tries, bw = Math.floor((CW * 9 + C10) / n), W = bw * n + 1;
+    if (cv.width !== W) { cv.width = W; cv.height = CH; cv.style.width = 'calc(var(--u) * ' + W + ')'; cv.style.height = 'calc(var(--u) * ' + CH + ')'; }
+    const c = cv.getContext('2d');
+    PX.R(c, 0, 0, W, CH, '#f7edd6');
+    for (let i = 0; i < n; i++) {
+      const x = i * bw, m = DR.marks[i];
+      if (i === DR.i && G.phase !== 'gameover') PX.R(c, x + 1, 0, bw - 1, CH, '#ffe9a3');
+      PX.R(c, x, 0, 1, CH, '#9c7f63');
+      PX.textC(c, String(i + 1), x + bw / 2 + 1, 1, '#9c7f63', 3);
+      PX.R(c, x + 1, 6, bw - 1, 1, '#c8ae86');
+      const bx = x + Math.floor(bw / 2) - 4;
+      if (m === true) { PX.R(c, bx, 9, 9, 9, '#1c1432'); PX.R(c, bx + 1, 10, 7, 7, '#2bb59a'); }
+      else if (m === false) { PX.R(c, bx, 9, 9, 9, '#c8ae86'); PX.R(c, bx + 1, 10, 7, 7, '#f7edd6'); PX.R(c, bx + 3, 13, 3, 1, '#d1383e'); }
+    }
+    PX.R(c, W - 1, 0, 1, CH, '#9c7f63');
+    if (el.total) el.total.textContent = DR.hits;
+  }
+  // the pins a drill sets up, as ten booleans (null = a full rack)
+  const drillPins = () => (DR.racks ? DR.racks[Math.min(DR.i, DR.racks.length - 1)] : DRILL.pins);
+  function drillRack() {
+    const pins = drillPins();
+    if (!pins) return null;
+    const r = new Array(10).fill(false); pins.forEach((p) => { r[p - 1] = true; });
+    return r;
+  }
+  const pinList = (a) => a.join('-');
+  function drillGoal() {
+    if (DRILL.pool) return 'A different leave every ball. Clear each one with one ball.';
+    if (!DRILL.pins) return 'Strike with one ball.';
+    if (DRILL.kind === 'pick') return 'Knock down only the ' + pinList(DRILL.hit) + '. Leave the ' + pinList(DRILL.pins.filter((p) => DRILL.hit.indexOf(p) < 0)) + ' standing.';
+    return DRILL.pins.length === 1 ? 'Knock down the ' + DRILL.pins[0] + ' pin with one ball.' : 'Clear the ' + pinList(DRILL.pins) + ' with one ball.';
+  }
+  // a drill that makes you hook the ball keeps the curve slider away from the middle
+  function fixCurve() {
+    const m = DRILL && DRILL.minCurve;
+    if (m && Math.abs(G.curve) < m) G.curve = (G.curve < 0 ? -m : m);
+    if (DRILL && DRILL.minPower && G.power < DRILL.minPower) G.power = DRILL.minPower;
+  }
+  function drillSettled(res) {
+    const fell = {}; res.down.forEach((i) => { fell[i + 1] = true; });
+    const full = !drillPins(), rack = drillPins() || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const ok = DRILL.kind === 'pick'
+      ? rack.every((p) => !!fell[p] === (DRILL.hit.indexOf(p) >= 0))
+      : rack.every((p) => fell[p]);
+    DR.marks[DR.i] = ok; if (ok) DR.hits++;
+    const downNow = rack.filter((p) => fell[p]).length;
+    if (res.gutter && downNow === 0) { toast('Gutter ball'); youMood('sad', 1800); sfx('bad'); }
+    else if (ok) { toast(full ? 'STRIKE!' : DRILL.kind === 'pick' ? 'CLEAN!' : 'GOT IT!', 1400, 'big'); youMood('happy', 2000); sfx('strike'); }
+    else if (DRILL.kind === 'pick' && downNow) { toast('Too many'); youMood('sad', 1600); }
+    else { toast(downNow ? downNow + (downNow === 1 ? ' pin' : ' pins') : 'Missed'); if (!downNow) youMood('sad', 1600); }
+    renderSheet();
+    setTimeout(() => {
+      DR.i++;
+      if (DR.i >= DRILL.tries) endGame(); else startTurn();
+    }, 1200);
+  }
+  // a drill with a shot clock throws for you when it runs out
+  function stopClock() { clearInterval(DR.timer); DR.timer = null; }
+  function startClock() {
+    stopClock();
+    if (!DRILL.clock) return;
+    DR.left = DRILL.clock; updateLabels();
+    DR.timer = setInterval(() => {
+      if (G.phase !== 'setup' || (window.UI && UI.windows)) return;      // the quit question stops the clock
+      DR.left--; updateLabels();
+      if (DR.left <= 3 && DR.left > 0) sfx('tick');
+      if (DR.left <= 0) throwBall();
+    }, 1000);
+  }
+  const starRow = (n) => '<div class="drill-stars">' + [0, 1, 2].map((i) => '<span class="' + (i < n ? 'on' : 'off') + '">' + Icons.html('star', 2) + '</span>').join('') + '</div>';
+  function endDrill() {
+    const r = L.recordDrill(DRILL.id, DR.hits);
+    const row = (a, b) => `<div class="res-line"><span>${a}</span><b>${b}</b></div>`;
+    const short = DRILL.need.find((n) => n > DR.hits);
+    el.resultTitle.textContent = r.stars === 3 ? 'Three stars' : r.stars ? DRILL.name : 'No stars yet';
+    el.resultBody.innerHTML = starRow(r.stars) +
+      row(DRILL.name, DR.hits + ' of ' + DRILL.tries) +
+      (r.pay ? row(r.gained === 1 ? 'New star' : r.gained + ' new stars', '+$' + r.pay) : '') +
+      r.prizes.map((p) => `<div class="res-line bet won"><span>Sal: ${p}</span><b>NEW</b></div>`).join('') +
+      r.opened.map((t) => `<div class="res-line bet won"><span>New drills: ${t}</span><b>OPEN</b></div>`).join('') +
+      row('Clinic stars', r.total + ' / ' + r.max) +
+      `<p class="res-note">${r.stars === 3 ? 'Sal nods. From her, that is a parade.' : short ? short + ' good ' + (short === 1 ? 'ball earns' : 'balls earn') + ' the next star.' : ''}</p>`;
+    Icons.hydrate(el.resultBody);
+    el.btnAgain.classList.remove('hidden'); el.btnAgain.textContent = 'Try again';
+    el.btnHub.textContent = "Back to Sal's clinic";
+    let nx = $('btn-next');
+    if (r.next) {
+      if (!nx) { nx = document.createElement('button'); nx.id = 'btn-next'; nx.className = 'px-btn teal'; nx.textContent = 'Next drill'; el.btnAgain.parentNode.insertBefore(nx, el.btnHub); }
+      nx.onclick = () => { const u = 'lanes.html?mode=drill&id=' + r.next; if (window.UI) UI.go(u); else window.location.href = u; };
+    } else if (nx) nx.remove();
+    youMood(r.stars >= 2 ? 'happy' : r.stars ? 'smile' : 'sad');
+    sfx(r.gained ? 'fanfare' : r.stars ? 'good' : 'lose');
+  }
+
   function rollMarks(fr, frameIdx) {
     const out = [], max = frameIdx === 9 ? 3 : 2;
     for (let j = 0; j < max; j++) {
@@ -212,7 +319,11 @@
 
   // ---------- phase flow ----------
   function startTurn() {
-    if (G.ball === 1) {
+    if (DRILL) {                                         // every ball of a drill gets the same fresh layout
+      G.standing = drillRack() || new Array(10).fill(true);
+      Scene.setRack(drillRack());
+      fixCurve(); startClock();
+    } else if (G.ball === 1) {
       G.standing = [true, true, true, true, true, true, true, true, true, true];
       Scene.setRack(null);
     } else {
@@ -232,11 +343,18 @@
     const inSetup = (p === 'setup');
     el.setup.classList.toggle('hidden', !inSetup);
     el.btnThrow.disabled = !inSetup;
-    el.phaseHint.classList.toggle('hidden', !inSetup || G.frame > 0 || G.ball > 1);
-    if (inSetup) el.phaseHint.textContent = 'Aim for the pocket, just beside the head pin. More power drifts wider.';
+    el.phaseHint.classList.toggle('hidden', !inSetup || (DRILL ? DR.i > 0 : G.frame > 0 || G.ball > 1));
+    if (inSetup) el.phaseHint.textContent = DRILL ? drillGoal() : 'Aim for the pocket, just beside the head pin. More power drifts wider.';
   }
 
   function updateLabels() {
+    if (DRILL) {
+      el.frameLabel.textContent = 'Ball ' + Math.min(DR.i + 1, DRILL.tries) + ' of ' + DRILL.tries;
+      el.ballLabel.textContent = DRILL.clock && G.phase === 'setup' ? 'Throw in ' + Math.max(0, DR.left) : DRILL.name;
+      const need = DRILL.need.find((n) => n > DR.hits);
+      el.leagueLine.textContent = need ? need - DR.hits + ' more for a star' : 'Three stars';
+      return;
+    }
     el.frameLabel.textContent = 'Frame ' + Math.min(G.frame + 1, 10);
     el.ballLabel.textContent = 'Ball ' + G.ball;
     const n = night();
@@ -265,6 +383,7 @@
 
   function throwBall() {
     if (G.phase !== 'setup') return;
+    if (DRILL) stopClock();
     setPhase('rolling');
     sfx('roll', 18.4 / (4.3 + 5.5 * G.power));       // the rumble lasts until the ball reaches the pins
     Scene.roll({ power: G.power, curve: G.curve, spin: G.spin });
@@ -272,6 +391,7 @@
 
   // called by Scene when the ball + pins settle
   function onSettled(res) {
+    if (DRILL) { drillSettled(res); return; }
     let downNow = 0;
     const newStanding = G.standing.slice();
     for (const idx of res.down) {
@@ -357,6 +477,7 @@
   function endGame() {
     G.phase = 'gameover';
     el.setup.classList.add('hidden'); el.phaseHint.classList.add('hidden');
+    if (DRILL) { stopClock(); endDrill(); el.results.classList.remove('hidden'); renderSheet(); return; }
     const total = gameTotal();
     const row = (a, b) => `<div class="res-line"><span>${a}</span><b>${b}</b></div>`;
 
@@ -411,6 +532,7 @@
   function newGame() {
     if (window.GameAudio) { GameAudio.resume(); GameAudio.startMusic(); }   // unlock audio on the PLAY gesture
     G.frame = 0; G.ball = 1; G.phase = 'setup'; G.gutters = 0; G.betsWon = {};
+    DR.i = 0; DR.hits = 0; DR.marks = []; DR.racks = DRILL ? L.drillRacks(DRILL.id) : null;
     freshFrames();
     el.title.classList.add('hidden');
     el.results.classList.add('hidden');
@@ -429,7 +551,8 @@
       q.appendChild(Icons.el('door', 1));
       q.addEventListener('click', () => {
         if (G.phase === 'title' || G.phase === 'gameover') { leave(); return; }
-        UI.confirm('Leave the lane?', night() ? (CHALLENGE ? 'The match is not finished. Your frames so far are lost, but Dutch will wait.' : 'This league night is not finished. Your frames so far are lost, but the match stays on the schedule.') : 'End this practice game?', 'Leave', 'Keep bowling', leave);
+        const out = () => { if (DRILL) stopClock(); leave(); };
+        UI.confirm('Leave the lane?', night() ? (CHALLENGE ? 'The match is not finished. Your frames so far are lost, but Dutch will wait.' : 'This league night is not finished. Your frames so far are lost, but the match stays on the schedule.') : DRILL ? 'Stop this drill? The balls so far will not count.' : 'End this practice game?', 'Leave', 'Keep bowling', out);
       });
     }
     el.btnThrow.addEventListener('click', throwBall);
@@ -443,6 +566,7 @@
     for (const [slider, apply] of sliderMap) {
       slider.addEventListener('input', () => {
         apply(parseFloat(slider.value));
+        if (DRILL && (DRILL.minCurve || DRILL.minPower)) { fixCurve(); if (slider === el.sCurve) slider.value = Math.round(G.curve * 100); if (slider === el.sPower) slider.value = Math.round(G.power * 100); }
         paintValues();
         updatePreview();
       });
@@ -490,9 +614,10 @@
     const ball = (L && L.equippedBall()) || { name: 'House Ball', weight: 12, hook: 1, color: 0x1b9be0 };
     const n = night(), rival = RIVAL();
     // this week's lane condition changes how much the ball hooks (practice uses it too)
-    const cond = n || (L && !L.done ? L.beginNight() : null);
+    const cond = DRILL ? { oil: DRILL.oil || 'house' } : n || (L && !L.done ? L.beginNight() : null);
     const oil = (L && cond && L.OIL[cond.oil]) || { name: 'House shot', desc: 'The usual oil. Nothing tricky.', hook: 1 };
-    Scene.setBall(Object.assign({}, ball, { hook: ball.hook * oil.hook }));
+    Scene.setBall(Object.assign({}, ball, { hook: ball.hook * oil.hook, steady: (L ? L.steady() : 1) * (ball.steady || 1) }));
+    if (DRILL && DRILL.blind) Scene.setGuide(false);
     face(el.faceYou, 'you', 'neutral'); face($('pre-you'), 'you', 'smile');
     if (n && rival) {
       face(el.faceOpp, rival, 'neutral'); face($('pre-opp'), rival, 'smug');
@@ -503,8 +628,13 @@
     } else {
       $('face-opp').classList.add('hidden'); $('pre-opp').parentNode.classList.add('hidden');
       document.querySelector('.vsbig').classList.add('hidden'); $('vsx').classList.add('hidden'); $('opp-box').classList.add('hidden');
-      $('pre-title').textContent = 'Practice game';
-      $('title-league').textContent = 'No stakes. Roll for a high score.';
+      $('pre-title').textContent = DRILL ? "Sal's clinic: " + DRILL.name : 'Practice game';
+      if (DRILL) {
+        const tw = []; if (DRILL.blind) tw.push('No guide line'); if (DRILL.clock) tw.push(DRILL.clock + ' seconds a ball'); if (DRILL.minPower) tw.push('full power'); if (DRILL.minCurve) tw.push('forced hook');
+        $('title-league').innerHTML = drillGoal() + (tw.length ? '<br><b>' + tw.join(', ') + '.</b>' : '') + '<br>' + DRILL.tries + ' balls. Stars at <b>' + DRILL.need.join('</b>, <b>') + '</b> good ones.' + (DRILL.stars ? '<br>Your best: ' + DRILL.best + ' of ' + DRILL.tries + '.' : '');
+        $('btn-play').textContent = 'Start';
+        document.querySelector('.who .nm').textContent = 'Good balls';
+      } else $('title-league').textContent = 'No stakes. Roll for a high score.';
     }
     const pb = $('pre-ball');
     pb.appendChild(Icons.el('ball', 1, '#' + ('000000' + ball.color.toString(16)).slice(-6)));
@@ -513,12 +643,13 @@
     const pc = $('pre-cond');
     const line = (icon, a, b, cls) => { const d = document.createElement('div'); d.className = 'res-line' + (cls ? ' ' + cls : ''); d.appendChild(Icons.el(icon, 0.84)); const sp = document.createElement('span'); sp.innerHTML = a; d.appendChild(sp); if (b) { const e = document.createElement('b'); e.textContent = b; d.appendChild(e); } pc.appendChild(d); };
     line('drop', '<i>' + oil.name + '.</i> ' + oil.desc, '', 'cond');
+    if (DRILL && DRILL.tip) line('target', DRILL.tip, '');
     if (n && n.goals) n.goals.forEach((g) => { const b = L.betInfo(g); line('target', b.text, '+$' + b.pay); });
     const ev = n && !CHALLENGE && L.event;
     if (ev && ev.kind === 'bowl') line(ev.icon, '<i>' + ev.name + '.</i> ' + ev.desc, '', 'cond');
     if (window.UI) UI.fadeIn();
     // for automated checks: finish a game from a list of frames
-    window.__bowl = { G, oil, finish(rolls, gutters) { rolls.forEach((r, i) => { G.frames[i].rolls = r.slice(); }); G.gutters = gutters || 0; G.frame = 9; computeScores(); renderSheet(); endGame(); } };
+    window.__bowl = { G, oil, DR, DRILL, finish(rolls, gutters) { rolls.forEach((r, i) => { G.frames[i].rolls = r.slice(); }); G.gutters = gutters || 0; G.frame = 9; computeScores(); renderSheet(); endGame(); } };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

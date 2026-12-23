@@ -35,7 +35,7 @@ const Story = (() => {
   ];
   const NEW_SEASON = [
     line('gus', "New season. They know your name now. Means they'll be gunning for you.", 'smile'),
-    line('gus', "Everybody's been practicing. Don't expect the scores you saw last year."),
+    line('gus', "Win the title and they move you up a night. Tougher bowlers, better money. Finish at the bottom and you go back down."),
   ];
 
   const CHAPTERS = [
@@ -253,6 +253,10 @@ const Story = (() => {
     wax:      [line('gus', 'Like glass. My old man would have wept.', 'smile')],
     jukebox:  [line('rosa', 'MUSIC! Finally! Do you know how long I have been humming to myself back here?', 'happy')],
     disco:    [line('gus', 'Cosmic bowling. Lord help me... the kids are going to love it.', 'wow')],
+    prizes:   [line('mac', 'A prize counter! With a glass case! I am going to need so many more tickets.', 'happy')],
+    oven:     [line('rosa', 'Wood-fired. Like Nonna had.', 'wow'), line('rosa', 'Nobody touch it. Nobody LOOK at it. ...Okay, you can look at it.', 'happy')],
+    setters:  [line('gus', 'Hear that? No, exactly. Nothing. First time in thirty years lane six has not sounded like a tractor.', 'happy')],
+    sponsor:  [line('gus', 'A sponsor. For MY league. They want their name on a banner and I said yes before they finished the sentence.', 'wow')],
   };
 
   // =====================================================================
@@ -284,7 +288,7 @@ const Story = (() => {
           done: [line('rosa', 'You kept up! Okay. Card number one: fresh basil. From my own window box. Do not drown it.', 'happy')] },
         { text: 'Serve 6 perfect pizzas', prog: () => [Math.min(6, L.qs('rosa', 'perfect')), 6], reward: 'The Daily Special: one pie pays double each shift', give: () => L.setPerk('special'),
           done: [line('rosa', 'Six golden pies. Nonna would pinch your cheek.', 'happy'), line('rosa', "Card two isn't a topping, it's a trick. The Daily Special. One pie on the chalkboard each night. Bake it right and it pays double.", 'smile')] },
-        { text: 'Take home $70 or more from one pizza shift', prog: () => [Math.min(70, L.qs('rosa', 'bestPizza')), 70], reward: 'Pineapple goes on the menu, and tips go up', give: () => { L.setPerk('pine'); L.setPerk('tips'); },
+        { text: 'Take home $45 or more from one pizza shift', prog: () => [Math.min(45, L.qs('rosa', 'bestPizza')), 45], reward: 'Pineapple goes on the menu, and tips go up', give: () => { L.setPerk('pine'); L.setPerk('tips'); },
           done: [line('rosa', 'Seventy dollars in one rush! Fine. FINE. The last card. Mimi has begged me for this for two years.', 'wow'), line('rosa', 'Pineapple. I said I would never. Nonna did it in secret. Do not look at me like that.', 'sad')] },
       ] },
     { id: 'mac', who: 'mac', title: 'The Claw', blurb: 'The claw machine has not paid out since 2011. Mac wants it running again, for reasons he will not fully explain.',

@@ -307,7 +307,8 @@
     },
     sal() {
       withQuest('sal', () => {
-        const items = [{ label: 'Browse the wall', icon: 'bag', cls: '', run: openShop }];
+        const items = [{ label: 'Browse the wall', icon: 'bag', cls: '', run: openShop },
+          { label: "Sal's clinic", icon: 'target', cls: '', note: L.drillStars() + '/' + 120 + ' stars', run: clinic }];
         if (L.questStep('mac') === 1 && !L.perk('belt')) items.push({ label: 'Old drive belt', icon: 'gear', cls: '', disabled: L.money < 40, note: '$40', run: () => {
           if (!L.spend(40)) { sfx('error'); return; }
           L.setPerk('belt'); sfx('buy'); hud();
@@ -429,7 +430,8 @@
         row.appendChild(UI.h('div', 'grow',
           '<div class="name">' + b.name + '</div><div class="desc">' + b.desc.replace(/—/g, '-') + '</div>' +
           '<div class="stat"><span class="lbl">' + b.weight + ' LB</span><span class="px-bar gold"><i style="width:' + Math.round((b.weight - 4) / 12 * 100) + '%"></i></span>' +
-          '<span class="lbl r">HOOK</span><span class="px-bar pink"><i style="width:' + Math.round(b.hook / 1.5 * 100) + '%"></i></span></div>'));
+          '<span class="lbl r">HOOK</span><span class="px-bar pink"><i style="width:' + Math.round(b.hook / 1.5 * 100) + '%"></i></span>' +
+          '<span class="lbl r">TRUE</span><span class="px-bar teal"><i style="width:' + Math.round(clamp((1.25 - (b.steady || 1)) / 0.6, 0.05, 1) * 100) + '%"></i></span></div>'));
         const btn = UI.h('button', 'px-btn small' + (own ? (eq ? ' ghost' : ' teal') : ''), eq ? 'In hand' : own ? 'Use' : '$' + price);
         if (eq || (!own && L.money < price)) btn.disabled = true;
         btn.addEventListener('click', () => {
@@ -444,6 +446,53 @@
       el.appendChild(list);
       if (L.loyal()) el.appendChild(UI.h('div', 'px-teal center', '<br>Regular discount: 10% off everything.'));
     } });
+  }
+
+  // Sal's clinic: forty set layouts on the practice lane, three stars each
+  function clinic() {
+    if (L.perk('clinic')) { openClinic(); return; }
+    L.setPerk('clinic');
+    UI.say([
+      { who: 'sal', text: 'League night teaches you nothing. You throw, you hope, you go home.', mood: 'smug' },
+      { who: 'sal', text: 'I set the pins. You get a handful of balls at the same leave, over and over, until it is boring. Boring is what good looks like.' },
+      { who: 'sal', text: 'It costs you nothing and it does not use a shift. Earn stars and I will open the harder racks. Earn enough and I have things for you.', mood: 'smile' },
+    ], openClinic);
+  }
+  function openClinic() {
+    const KIND = { spare: 'Clear it', pick: 'Pick it clean' };
+    const chip = UI.h('div', 'px-chip', Icons.html('star') + '<span class="px-num">' + L.drillStars() + '/120</span>'); Icons.hydrate(chip);
+    UI.win({ title: "Sal's clinic", icon: 'target', size: 'wide', headRight: chip, body: (el) => {
+      const next = L.drillPrizes().find((p) => !p.got);
+      el.appendChild(UI.h('div', 'px-teal center', next ? 'At ' + next.at + ' stars: ' + next.text + '.' : 'Every prize earned. Sal has nothing left to teach you.'));
+      for (const t of L.drillTiers()) {
+        el.appendChild(UI.h('div', 'clinic-tier' + (t.open ? '' : ' shut'), '<b>' + t.name + '</b><span>' + (t.open ? t.got + '/' + t.max : 'Opens at ' + t.stars + ' stars') + '</span>'));
+        if (!t.open) continue;
+        el.appendChild(UI.h('div', 'px-dim clinic-blurb', t.blurb));
+        const list = UI.h('div', 'px-list');
+        for (const d of t.drills) {
+          const row = UI.h('div', 'px-row' + (d.stars === 3 ? ' on' : ''));
+          row.appendChild(rackIcon(d));
+          const mods = [d.pool ? 'Mixed leaves' : !d.pins ? 'Strike' : KIND[d.kind]]; if (d.blind) mods.push('no line'); if (d.clock) mods.push(d.clock + 's clock'); if (d.oil) mods.push(L.OIL[d.oil].name); if (d.minCurve) mods.push('forced hook'); if (d.minPower) mods.push('full power');
+          row.appendChild(UI.h('div', 'grow', '<div class="name">' + d.name + '</div><div class="desc">' + mods.join(', ') + '. Stars at ' + d.need.join(', ') + ' of ' + d.tries + '.</div>'));
+          row.appendChild(UI.h('div', 'clinic-stars', [0, 1, 2].map((i) => '<span class="' + (i < d.stars ? 'on' : 'off') + '">' + Icons.html('star') + '</span>').join('')));
+          const btn = UI.h('button', 'px-btn small' + (d.stars === 3 ? ' ghost' : ''), d.stars ? 'Again' : 'Bowl');
+          btn.addEventListener('click', () => { sfx('select'); go('lanes.html?mode=drill&id=' + d.id, 'sal'); });
+          row.appendChild(btn); list.appendChild(row);
+        }
+        el.appendChild(list);
+      }
+      Icons.hydrate(el);
+    } });
+  }
+  // a little pin deck: lit dots for the pins a drill sets up
+  function rackIcon(d) {
+    const cv = document.createElement('canvas'); cv.width = 15; cv.height = 13; cv.className = 'clinic-rack';
+    const c = cv.getContext('2d'), SP = [[7, 10], [5, 7], [9, 7], [3, 4], [7, 4], [11, 4], [1, 1], [5, 1], [9, 1], [13, 1]];
+    SP.forEach(([x, y], i) => {
+      const up = !d.pins || d.pins.indexOf(i + 1) >= 0, hit = d.kind !== 'pick' || d.hit.indexOf(i + 1) >= 0;
+      c.fillStyle = !up ? '#3a2c66' : hit ? '#fff4d6' : '#ff6fae'; c.fillRect(x, y, 2, 2);
+    });
+    return cv;
   }
 
   function openRenovations() {
@@ -486,27 +535,32 @@
       n.goals.forEach((g) => { const b = L.betInfo(g); weeks += line(b.text, '+$' + b.pay); });
     }
     const btns = L.done ? [{ label: 'Start season ' + (L.season + 1), icon: 'trophy', onClick: newSeason }] : [];
-    UI.win({ title: 'Strike Valley League', icon: 'trophy', size: 'wide', buttons: btns, body:
+    const ladder = L.divs.map((d) => '<div class="res' + (d.here ? ' here' : '') + '"><span class="grow" style="flex:1">' + d.name + (d.here ? '' : ' <span class="px-dim">' + d.night + 's</span>') + '</span><span class="' + (d.here ? 'px-gold' : 'px-dim') + '">' + (d.here ? 'YOU ARE HERE' : d.n < L.div ? 'cleared' : 'win a title') + '</span></div>').reverse().join('');
+    UI.win({ title: L.divName, icon: 'trophy', size: 'wide', buttons: btns, body:
       '<div class="two"><div><div class="sect">STANDINGS - SEASON ' + L.season + '</div><table class="px-table"><tr><th>#</th><th>TEAM</th><th class="n">W-L</th><th class="n">PINS</th></tr>' + rows + '</table></div>' +
       '<div><div class="sect">YOUR SEASON</div>' + weeks +
       '<div class="res"><span class="grow" style="flex:1">Best game</span><span class="px-gold">' + (L.best || '-') + '</span></div>' +
-      '<div class="res"><span class="grow" style="flex:1">Titles</span><span class="px-gold">' + L.titles + '</span></div></div></div>' });
+      '<div class="res"><span class="grow" style="flex:1">Titles</span><span class="px-gold">' + L.titles + '</span></div>' +
+      '<div class="sect j-gap">THE LADDER</div>' + ladder + '<p class="px-dim">Win the title to move up. Finish in the bottom two and you drop back. A win here pays $' + L.winPay() + '.</p></div></div>' });
   }
 
   function seasonOver() {
     const champ = L.rank() === 1, me = L.standings().find((t) => t.name === L.player);
+    const nd = L.nextDiv(L.rank()), nn = L.divs[nd].name;
+    const fate = nd > L.div ? 'You are moving up to the ' + nn + '. Tougher bowlers, bigger money.' : nd < L.div ? 'Bottom two. You drop back to the ' + nn + ' next season.' : champ ? 'You stay on top of the ' + nn + '. Defend it.' : 'You stay in the ' + nn + '. Win the title to move up.';
     sfx(champ ? 'fanfare' : 'lose');
     UI.win({ title: 'Season ' + L.season + ' complete', icon: 'trophy', size: 'narrow', closable: true, body:
       '<div class="big-line">' + (champ ? 'LEAGUE<br>CHAMPIONS!' : 'FINISHED #' + L.rank()) + '</div>' +
       '<div class="res"><span style="flex:1">Record</span><span class="px-gold">' + me.w + '-' + me.l + '</span></div>' +
       '<div class="res"><span style="flex:1">Best game</span><span class="px-gold">' + (L.best || '-') + '</span></div>' +
       '<div class="res"><span style="flex:1">Cash</span><span class="px-gold">$' + L.money + '</span></div>' +
-      '<p class="center px-dim">' + (champ ? 'The cup is on the shelf, and the $' + L.titlePurse + ' league purse is yours.' : 'Your cash, balls and renovations carry over.') + '<br>Next season the league gets tougher.</p>',
+      '<p class="center px-dim">' + (champ ? 'The cup is on the shelf, and the $' + L.titlePurse + ' league purse is yours.' : 'Your cash, balls and renovations carry over.') + '<br>' + fate + '</p>',
       buttons: [{ label: 'Start season ' + (L.season + 1), icon: 'trophy', onClick: newSeason }, { label: 'Stay a while', cls: 'ghost' }] });
   }
   function newSeason() {
     L.startSeason(); S.newSeason(); sfx('good');
-    refresh('Season ' + L.season + ', week 1. Here we go.');
+    const mv = L.takeMoved();
+    refresh(mv === 'up' ? 'Promoted! Welcome to the ' + L.divName + '. A win here pays $' + L.winPay() + '.' : mv === 'down' ? 'Back in the ' + L.divName + '. Win it and go straight back up.' : 'Season ' + L.season + ' of the ' + L.divName + ', week 1. Here we go.');
     storyBeat();
   }
 
@@ -590,11 +644,14 @@
     $('hud').classList.remove('hidden'); $('pad').classList.remove('hidden'); $('turn-hint').classList.remove('hidden');
     setTimeout(() => $('turn-hint').classList.add('hidden'), 9000);
     const from = sessionStorage.getItem('pk_from'); sessionStorage.removeItem('pk_from');
-    player.x = ({ lanes: 470, rosa: 744, mac: 934, vale: 186 })[from] || 104;
+    player.x = ({ lanes: 470, rosa: 744, mac: 934, vale: 186, sal: SPOTS.sal - 20 })[from] || 104;
     player.dir = 1; player.target = null; player.still = 9;
     cam = clamp(player.x - st.W / 2, 0, Math.max(0, WW - st.W));
     buildWorld(); hud();
     storyBeat(true);
+    // back from a drill: straight to the list again, unless the story has something to say first
+    const reopen = sessionStorage.getItem('pk_open'); sessionStorage.removeItem('pk_open');
+    if (reopen === 'clinic') setTimeout(() => { if (!UI.busy() && !UI.windows) openClinic(); }, 350);
   }
 
   // ------------------------------------------------------------ input

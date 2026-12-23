@@ -19,23 +19,44 @@ const League = (() => {
 
   // Pro Shop catalog. weight(lb) drives pin carry (mass); hook scales the curve.
   const BALLS = [
-    { id: 'house',  name: 'House Ball',      weight: 12, hook: 1.00, price: 0,   color: 0x1b9be0, desc: 'The free rental. Middle-weight, dependable.' },
-    { id: 'rookie', name: 'Rookie 8',        weight: 8,  hook: 0.90, price: 70,  color: 0x39d98a, desc: 'Light & easy to throw — but light on pin carry.' },
-    { id: 'pro14',  name: 'Pro Line 14',     weight: 14, hook: 1.10, price: 190, color: 0xff7d4d, desc: 'League standard: heavier hit, a touch more hook.' },
-    { id: 'hammer', name: 'The Hammer 16',   weight: 16, hook: 0.95, price: 360, color: 0xb84dff, desc: 'Max weight, max carry — but tough to curve.' },
-    { id: 'hook',   name: 'Hook Monster 15', weight: 15, hook: 1.50, price: 470, color: 0xffd23f, desc: 'Reactive shell: huge hook & heavy hit. Wild.' },
-    { id: 'faithful', name: 'Old Faithful', weight: 16, hook: 1.25, price: 0, color: 0xd9f2ea, gift: true, desc: "Sal's ball from the 1991 final. Heavy, and it still finds the pocket." },
+    // `steady` scales how far a throw drifts off the drawn line: under 1 is a truer ball.
+    { id: 'house',  name: 'House Ball',      weight: 12, hook: 1.00, steady: 1.00, price: 0,    color: 0x1b9be0, desc: 'The free rental. Middle-weight, dependable.' },
+    { id: 'rookie', name: 'Rookie 8',        weight: 8,  hook: 0.90, steady: 0.95, price: 90,   color: 0x39d98a, desc: 'Light & easy to throw — but light on pin carry.' },
+    { id: 'pro14',  name: 'Pro Line 14',     weight: 14, hook: 1.10, steady: 0.95, price: 350,  color: 0xff7d4d, desc: 'League standard: heavier hit, a touch more hook.' },
+    { id: 'hammer', name: 'The Hammer 16',   weight: 16, hook: 0.95, steady: 0.92, price: 800,  color: 0xb84dff, desc: 'Max weight, max carry — but tough to curve.' },
+    { id: 'hook',   name: 'Hook Monster 15', weight: 15, hook: 1.50, steady: 1.10, price: 1200, color: 0xffd23f, desc: 'Reactive shell: huge hook & heavy hit. Wild.' },
+    { id: 'pearl',  name: 'Tour Pearl 15',   weight: 15, hook: 1.20, steady: 0.82, price: 2000, color: 0x9fe8ff, desc: 'What the touring pros throw. Strong hook that goes where you sent it.' },
+    { id: 'widow',  name: 'Night Widow 16',  weight: 16, hook: 1.40, steady: 0.76, price: 3200, color: 0xd1383e, desc: 'Full weight, big hook, very little drift. Sal keeps it behind the counter.' },
+    { id: 'crown',  name: 'The Crown 16',    weight: 16, hook: 1.30, steady: 0.66, price: 5000, color: 0xffb400, desc: 'Hand-poured, one of a kind. The truest ball Sal has ever drilled.' },
+    { id: 'needle', name: "Sal's Needle", weight: 15, hook: 0.55, steady: 0.85, price: 0, color: 0xf25c8a, gift: true, desc: 'Her spare ball. Heavy, barely hooks, goes where you point it.' },
+    { id: 'faithful', name: 'Old Faithful', weight: 16, hook: 1.25, steady: 0.9, price: 0, color: 0xd9f2ea, gift: true, desc: "Sal's ball from the 1991 final. Heavy, and it still finds the pocket." },
   ];
   function ballById(id) { return BALLS.find((b) => b.id === id) || BALLS[0]; }
 
   // Renovations Gus sells at the front desk. Each one changes the room.
   const UPGRADES = [
-    { id: 'sign',     name: 'Fix the Neon Sign',   price: 120, icon: 'bolt',   desc: 'The big STRIKE VALLEY sign lights up again.', perk: 'More regulars come in off the street.' },
-    { id: 'cabinets', name: 'Revive the Pong Cab', price: 150, icon: 'wrench', desc: 'Parts for the dead cabinet in the arcade.',   perk: 'Repair shifts pay 25% more.' },
-    { id: 'wax',      name: 'Wax the Lanes',       price: 200, icon: 'star',   desc: 'A mirror shine on all eight lanes.',          perk: 'League wins pay $20 more.' },
-    { id: 'jukebox',  name: 'Vintage Jukebox',     price: 260, icon: 'note',   desc: 'A restored jukebox by the pizza counter.',    perk: 'Pizza shifts pay 40% more.' },
-    { id: 'disco',    name: 'Cosmic Bowling Kit',  price: 400, icon: 'ball',   desc: 'Mirror ball and party lights over the lanes.', perk: 'League wins pay $30 more.' },
+    { id: 'sign',     name: 'Fix the Neon Sign',   price: 200, icon: 'bolt',   desc: 'The big STRIKE VALLEY sign lights up again.', perk: 'More regulars come in off the street.' },
+    { id: 'cabinets', name: 'Revive the Pong Cab', price: 300, icon: 'wrench', desc: 'Parts for the dead cabinet in the arcade.',   perk: 'Repair shifts pay 25% more.' },
+    { id: 'wax',      name: 'Wax the Lanes',       price: 450, icon: 'star',   desc: 'A mirror shine on all eight lanes.',          perk: 'League wins pay $20 more.' },
+    { id: 'jukebox',  name: 'Vintage Jukebox',     price: 600, icon: 'note',   desc: 'A restored jukebox by the pizza counter.',    perk: 'Pizza shifts pay 40% more.' },
+    { id: 'disco',    name: 'Cosmic Bowling Kit',  price: 1000, icon: 'ball',   desc: 'Mirror ball and party lights over the lanes.', perk: 'League wins pay $30 more.' },
+    // the big jobs: no new furniture, but the building earns more for good
+    { id: 'prizes',   name: 'Arcade Prize Counter', price: 1200, icon: 'wrench', desc: 'Tickets, a glass case and a queue of kids at the machines.', perk: 'Repair shifts pay 30% more.' },
+    { id: 'oven',     name: 'Wood-Fired Oven',      price: 1300, icon: 'note',   desc: "Rosa's nonna had one. Rosa has wanted one for thirty years.", perk: 'Pizza shifts pay 30% more.' },
+    { id: 'setters',  name: 'Pinsetter Overhaul',   price: 1500, icon: 'star',   desc: 'New belts and motors behind all eight lanes.',              perk: 'League wins pay $40 more.' },
+    { id: 'sponsor',  name: 'League Sponsorship',   price: 2500, icon: 'bolt',   desc: 'A banner over the lanes and a real prize fund.',            perk: 'Side bets pay 50% more and the title purse doubles.' },
   ];
+  // The career: the same regulars bowl tougher nights. Win a title to move up a
+  // league, finish in the bottom two to drop back. Scores, win pay and the title
+  // purse all climb with the league.
+  const DIVS = [
+    { name: 'Rookie League',  night: 'Tuesday',   blurb: 'Where everybody starts.' },
+    { name: 'Classic League', night: 'Wednesday', blurb: 'The regulars bring their own shoes.' },
+    { name: 'Scratch League', night: 'Friday',    blurb: 'No handicaps. Averages in the 180s.' },
+    { name: 'Money League',   night: 'Saturday',  blurb: 'Every captain here has a 250 on the wall.' },
+    { name: 'Masters League', night: 'Sunday',    blurb: 'The best in the valley. Nobody leaves an open frame.' },
+  ];
+  const TOP = DIVS.length - 1;
   const SHIFTS_PER_WEEK = 2;
   const FRIEND_AT = 3;           // shifts worked before Rosa / Mac share their trick
   const NOTE_TOTAL = 1500;       // what Gus owes the bank
@@ -113,9 +134,12 @@ const League = (() => {
       h2h: {},                                       // team -> [wins, losses] against you, all time
       boss: { wins: 0, open: false, last: '' },      // Vale's pro: challenge state
       challenge: null,                               // a locked-in challenge match
+      div: 0,                                        // which league you bowl in (index into DIVS)
+      moved: '',                                     // 'up' / 'down' after the last season, for the hub to announce
+      drills: {},                                    // Sal's clinic: drill id -> [stars, best count]
     };
   }
-  const KEEP = ['money', 'best', 'owned', 'equipped', 'upgrades', 'jobs', 'titles', 'wins', 'stats', 'note', 'quests', 'qs', 'items', 'perks', 'h2h', 'boss'];
+  const KEEP = ['money', 'best', 'owned', 'equipped', 'upgrades', 'jobs', 'titles', 'wins', 'stats', 'note', 'quests', 'qs', 'items', 'perks', 'h2h', 'boss', 'drills'];
   function migrate(s) {                              // older saves gain the new fields
     if (!s.owned) { s.owned = ['house']; s.equipped = 'house'; }
     if (!s.season) s.season = 1;
@@ -133,6 +157,8 @@ const League = (() => {
     if (!s.h2h) s.h2h = {};
     if (!s.boss) s.boss = { wins: 0, open: false, last: '' };
     if (s.challenge === undefined) s.challenge = null;
+    if (!s.drills) s.drills = {};
+    if (s.div == null) { s.div = Math.min(TOP, s.titles || 0); s.moved = ''; }   // old saves: one league up per title won
     return s;
   }
 
@@ -150,6 +176,12 @@ const League = (() => {
     const old = load(), s = fresh();
     for (const k of KEEP) s[k] = old[k];
     s.season = (old.season || 1) + (old.done ? 1 : 0);
+    s.div = old.div || 0;
+    if (old.done) {                                  // champions go up, the bottom two go down
+      const r = rank();
+      if (r === 1 && s.div < TOP) { s.div++; s.moved = 'up'; }
+      else if (r >= 6 && s.div > 0) { s.div--; s.moved = 'down'; }
+    }
     save = s; persist(); return save;
   }
   function resetAll() { save = fresh(); persist(); return save; }
@@ -163,7 +195,7 @@ const League = (() => {
   function currentOpp() { const s = load(); return s.done ? null : s.schedule[s.week - 1]; }
   function oppTarget(week) {
     const avg = lerp(125, 165, (week - 1) / Math.max(1, WEEKS - 1));   // tougher later
-    const vet = Math.min(4, (load().season || 1) - 1) * 12;            // ...and every season
+    const vet = (load().div || 0) * 13;                                // ...and in every league up
     return clamp(Math.round(avg + vet + ri(-22, 22)), 90, 255);
   }
 
@@ -209,7 +241,7 @@ const League = (() => {
   function simOpponentGame(week, fixed) {
     const target = fixed || oppTarget(week);
     const skill = fixed ? clamp((fixed - 110) / 90, 0.2, 1.9)
-      : clamp((week - 1) / Math.max(1, WEEKS - 1) + Math.min(4, (load().season || 1) - 1) * 0.12, 0, 1.6);
+      : clamp((week - 1) / Math.max(1, WEEKS - 1) + (load().div || 0) * 0.13, 0, 1.6);
     let best = null, bestD = 1e9;
     for (let i = 0; i < (fixed ? 60 : 18); i++) {
       const frames = simFrames(skill);
@@ -253,7 +285,7 @@ const League = (() => {
     n.goals = [{ id: RIVAL_BET[n.opp] || 'strike3', from: 'rival' }, { id: 'breakN', from: 'gus', n: house }];
     return n;
   }
-  function betInfo(g) { const b = BETS[g.id]; return { text: b.text + (g.n || ''), pay: b.pay, from: g.from }; }
+  function betInfo(g) { const b = BETS[g.id]; return { text: b.text + (g.n || ''), pay: betPayOf(b), from: g.from }; }
   // has a side bet already been won mid-game? (only the ones that cannot be lost again)
   function betWon(g, frames, total, n) {
     if (g.id === 'nogutter' || g.id === 'margin') return false;
@@ -322,13 +354,13 @@ const League = (() => {
     }
     s.results.push({ week: n.week, you: playerScore, opp: n.opp, oppScore: n.oppScore, win });
     const ev = EVENTS[eventFor(s.season, n.week)];
-    let pay = win ? winPay() : 35;       // bowling is the main income
+    let pay = win ? winPay() : 35 + s.div * 10;       // bowling is the main income
     let evPay = 0;
     if (win && ev && ev.kind === 'bowl') { evPay = ev.mult ? Math.round(pay * (ev.mult - 1)) : (ev.bonus || 0); }
     // side bets pay whether or not you win the night
     const bets = (detail ? (n.goals || []) : []).map((g) => {
       const b = BETS[g.id], won = !!b.test(d, n, g);
-      return { text: b.text + (g.n || ''), pay: b.pay, from: g.from, won };
+      return { text: b.text + (g.n || ''), pay: betPayOf(b), from: g.from, won };
     });
     const betPay = bets.reduce((a, b) => a + (b.won ? b.pay : 0), 0);
     const h = s.h2h[n.opp] || (s.h2h[n.opp] = [0, 0]);
@@ -338,7 +370,7 @@ const League = (() => {
     s.week++;
     s.shifts = SHIFTS_PER_WEEK;          // a new week, two fresh shifts
     let purse = 0;
-    if (s.week > WEEKS) { s.done = true; if (rank() === 1) { s.titles++; purse = TITLE_PURSE; } }
+    if (s.week > WEEKS) { s.done = true; if (rank() === 1) { s.titles++; purse = titlePurse(); if (s.div === TOP && s.items.indexOf('trophy:masters') < 0) s.items.push('trophy:masters'); } }
     earn(pay + evPay + betPay + purse);
     persist();
     return { win, you: playerScore, oppScore: n.oppScore, opp: n.opp, done: s.done, rank: rank(), money: s.money,
@@ -354,11 +386,13 @@ const League = (() => {
     s.money -= u.price; s.upgrades[id] = true; persist();
     return { ok: true };
   }
+  const betPayOf = (b) => Math.round(b.pay * (hasUpgrade('sponsor') ? 1.5 : 1));
+  const titlePurse = () => TITLE_PURSE * (1 + (load().div || 0)) * (hasUpgrade('sponsor') ? 2 : 1);
   function buzz() { return Object.keys(load().upgrades).length + (perk('fame') ? 1 : 0); }
-  function winPay() { return 80 + (hasUpgrade('wax') ? 20 : 0) + (hasUpgrade('disco') ? 30 : 0) + (perk('towel') ? 10 : 0); }
+  function winPay() { return 80 + (load().div || 0) * 25 + (hasUpgrade('wax') ? 20 : 0) + (hasUpgrade('disco') ? 30 : 0) + (hasUpgrade('setters') ? 40 : 0) + (perk('towel') ? 10 : 0); }
   function friend(kind) { return (load().jobs[kind] || 0) >= FRIEND_AT; }
-  function pizzaMult() { return 1 + (hasUpgrade('jukebox') ? 0.4 : 0) + (friend('pizza') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
-  function repairMult() { return 1 + (hasUpgrade('cabinets') ? 0.25 : 0) + (friend('repair') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
+  function pizzaMult() { return 1 + (hasUpgrade('jukebox') ? 0.4 : 0) + (hasUpgrade('oven') ? 0.3 : 0) + (friend('pizza') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
+  function repairMult() { return 1 + (hasUpgrade('cabinets') ? 0.25 : 0) + (hasUpgrade('prizes') ? 0.3 : 0) + (friend('repair') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
   // call when a side job ends; returns false when you were off the clock
   function useShift(kind) {
     const s = load();
@@ -451,6 +485,120 @@ const League = (() => {
     return { boss: true, win, you: playerScore, oppScore: n.oppScore, opp: n.opp, cut, pay, money: s.money, first, detail: d };
   }
 
+  // ---- Sal's clinic: set pin layouts to practise on, three stars each ----
+  // pins are the usual numbers (1 = head pin, 7 and 10 = back corners). Every
+  // ball of a drill is thrown at a fresh copy of the layout. Kinds:
+  //   spare  - clear every pin with one ball (no `pins` = a full rack, so a strike)
+  //   pick   - knock down only the `hit` pins and leave the rest standing
+  // `pool` instead of `pins`: Sal sets a different leave from the list for each ball.
+  // `need` is how many good balls out of `tries` earn one, two and three stars.
+  // Twists: `blind` hides the guide line, `clock` is seconds to throw, `oil`
+  // changes the lane, `minCurve` / `minPower` lock those sliders high (0..1).
+  const TIERS = [
+    { name: 'Single pins',      stars: 0,  blurb: 'One pin, one ball. Learn where the ball really goes.' },
+    { name: 'Pairs and buckets', stars: 12, blurb: 'One ball has to do several jobs.' },
+    { name: 'Splits and picks', stars: 28, blurb: 'Slide one pin into another, or take one and leave its neighbour.' },
+    { name: 'No guide line',    stars: 46, blurb: 'Sal switches the line off. You know the numbers by now. Probably.' },
+    { name: 'Sal calls it',     stars: 66, blurb: 'A different leave every ball, a clock, and strikes on demand.' },
+  ];
+  const D = (id, tier, name, pins, tries, need, extra) => Object.assign({ id, tier, name, kind: 'spare', pins, tries, need }, extra || {});
+  const SINGLES = [[1], [2], [3], [4], [5], [6], [7], [8], [9], [10]];
+  const PAIRS = [[1, 2], [1, 3], [2, 4], [3, 6], [4, 7], [6, 10], [2, 8], [3, 9], [2, 5], [3, 5]];
+  const SPLITS = [[2, 7], [3, 10], [4, 5], [5, 6], [5, 10], [1, 2, 10]];
+  const DRILLS = [
+    D('p1',  0, 'Head pin',   [1], 5, [3, 4, 5]),
+    D('p5',  0, 'The 5 pin',  [5], 5, [3, 4, 5]),
+    D('p3',  0, 'The 3 pin',  [3], 5, [3, 4, 5]),
+    D('p2',  0, 'The 2 pin',  [2], 5, [3, 4, 5]),
+    D('p6',  0, 'The 6 pin',  [6], 5, [3, 4, 5]),
+    D('p4',  0, 'The 4 pin',  [4], 5, [3, 4, 5]),
+    D('p10', 0, 'The 10 pin', [10], 5, [3, 4, 5]),
+    D('p7',  0, 'The 7 pin',  [7], 5, [3, 4, 5]),
+
+    D('d36',   1, 'The 3-6',      [3, 6], 5, [3, 4, 5]),
+    D('d24',   1, 'The 2-4',      [2, 4], 5, [3, 4, 5]),
+    D('d610',  1, 'The 6-10',     [6, 10], 5, [3, 4, 5]),
+    D('d47',   1, 'The 4-7',      [4, 7], 5, [3, 4, 5]),
+    D('d28',   1, 'The sleeper',  [2, 8], 5, [3, 4, 5], { tip: 'The 8 pin hides behind the 2. Hit the 2 full in the face.' }),
+    D('c124',  1, 'Left ladder',  [1, 2, 4], 5, [3, 4, 5]),
+    D('c3610', 1, 'The 3-6-10',   [3, 6, 10], 5, [3, 4, 5]),
+    D('c2458', 1, 'The bucket',   [2, 4, 5, 8], 5, [2, 4, 5]),
+
+    D('s27',   2, 'Baby split, left',  [2, 7], 5, [3, 4, 5]),
+    D('s310',  2, 'Baby split, right', [3, 10], 5, [3, 4, 5]),
+    D('s45',   2, 'The 4-5',           [4, 5], 5, [3, 4, 5], { tip: 'The ball just fits between them.' }),
+    D('s1210', 2, 'Washout',           [1, 2, 10], 5, [2, 4, 5], { tip: 'Hit the head pin thin on the left so it flies to the 10.' }),
+    D('s510',  2, 'The 5-10',          [5, 10], 5, [2, 3, 5], { tip: 'Clip the left side of the 5 and send it across.' }),
+    D('s57',   2, 'The 5-7',           [5, 7], 5, [1, 3, 4], { tip: 'Clip the right side of the 5 and send it across.' }),
+    D('k3',    2, 'Leave the 6',       [3, 6], 5, [1, 2, 4], { kind: 'pick', hit: [3], tip: 'Take the 3 pin. The 6 stays up.' }),
+    D('k69',   2, 'Leave the 9',       [6, 9, 10], 5, [1, 2, 3], { kind: 'pick', hit: [6, 10], tip: 'Take the 6 and the 10. The 9 stays up. There is very little room.' }),
+
+    D('b1',    3, 'Head pin, no line',  [1], 5, [2, 4, 5], { blind: true }),
+    D('b6',    3, 'The 6, no line',     [6], 5, [2, 4, 5], { blind: true }),
+    D('b4',    3, 'The 4, no line',     [4], 5, [2, 4, 5], { blind: true }),
+    D('b10',   3, 'The 10, no line',    [10], 5, [2, 3, 5], { blind: true }),
+    D('b7',    3, 'The 7, no line',     [7], 5, [2, 3, 5], { blind: true }),
+    D('b28',   3, 'Sleeper, no line',   [2, 8], 5, [2, 3, 5], { blind: true }),
+    D('b45',   3, 'The 4-5, no line',   [4, 5], 5, [1, 3, 5], { blind: true }),
+    D('bhook', 3, 'Hook the 10, no line', [10], 5, [1, 3, 4], { blind: true, minCurve: 0.6, tip: 'The curve is locked at 60 or more.' }),
+
+    D('r1', 4, 'Any single pin',     null, 8, [5, 7, 8], { pool: SINGLES, clock: 12 }),
+    D('r2', 4, 'Any pair',           null, 8, [5, 6, 8], { pool: PAIRS, clock: 12 }),
+    D('r3', 4, 'Any split',          null, 6, [3, 4, 6], { pool: SPLITS, clock: 15 }),
+    D('r4', 4, 'Singles, no line',   null, 8, [4, 6, 8], { pool: SINGLES, blind: true }),
+    D('f1', 4, 'Strikes on demand',  null, 6, [2, 3, 5]),
+    D('f2', 4, 'Strikes, full power', null, 6, [2, 3, 4], { minPower: 0.9, tip: 'Power is locked at 90 or more, so the ball drifts.' }),
+    D('f3', 4, 'Strikes, forced hook', null, 6, [1, 2, 4], { minCurve: 0.6, oil: 'dry', tip: 'Dry boards, and the curve is locked at 60 or more.' }),
+    D('r5', 4, 'The gauntlet',       null, 10, [5, 7, 9], { pool: SINGLES.concat(PAIRS, SPLITS, [null]), blind: true, clock: 10, tip: 'Anything Sal likes, no line, ten seconds a ball.' }),
+  ];
+  // what Sal hands over as your star count grows
+  const DRILL_PRIZES = [
+    { at: 20,  text: '$40 from the register',                         give: () => earn(40) },
+    { at: 40,  text: "Sal's Needle, her own spare ball",              give: () => { const s = load(); if (s.owned.indexOf('needle') < 0) s.owned.push('needle'); } },
+    { at: 60,  text: 'Steady hands: every throw drifts 15% less',     give: () => { load().perks.steady = true; } },
+    { at: 90,  text: '$100 and a clinic diploma for the shelf',       give: () => { earn(100); const s = load(); if (s.items.indexOf('trophy:clinic') < 0) s.items.push('trophy:clinic'); } },
+    { at: 120, text: '$200 and surgeon hands: 10% less drift again',  give: () => { earn(200); load().perks.surgeon = true; } },
+  ];
+  const drillById = (id) => DRILLS.find((d) => d.id === id) || null;
+  function drillStars() { const m = load().drills; let n = 0; for (const k in m) if (drillById(k)) n += m[k][0]; return n; }
+  const tierOpen = (t) => drillStars() >= TIERS[t].stars;
+  function drillInfo(d) { const r = load().drills[d.id] || [0, 0]; return Object.assign({}, d, { stars: r[0], best: r[1], open: tierOpen(d.tier), payPerStar: d.tier + 2 }); }
+  function drill(id) { const d = drillById(id); return d ? drillInfo(d) : null; }
+  function drillTiers() {
+    const total = drillStars();
+    return TIERS.map((t, i) => { const list = DRILLS.filter((d) => d.tier === i).map(drillInfo); return Object.assign({}, t, { n: i, open: total >= t.stars, drills: list, got: list.reduce((a, d) => a + d.stars, 0), max: list.length * 3 }); });
+  }
+  // which leaves a pool drill throws up this run: no repeats until the pool runs out
+  function drillRacks(id) {
+    const d = drillById(id); if (!d || !d.pool) return null;
+    let bag = [], out = [];
+    while (out.length < d.tries) { if (!bag.length) bag = shuffle(d.pool.slice()); out.push(bag.pop()); }
+    return out;
+  }
+  // the next drill in the list that is open, or null at the end
+  function nextDrill(id) { const i = DRILLS.findIndex((d) => d.id === id), d = DRILLS[i + 1]; return d && tierOpen(d.tier) ? d.id : null; }
+  // call when a drill ends. Stars only ever go up, and each new star pays once.
+  function recordDrill(id, hits) {
+    const s = load(), d = drillById(id);
+    if (!d) return null;
+    const before = drillStars(), openBefore = TIERS.map((t, i) => tierOpen(i));
+    const stars = d.need.filter((n) => hits >= n).length;
+    const r = s.drills[id] || (s.drills[id] = [0, 0]);
+    const gained = Math.max(0, stars - r[0]), pay = gained * (d.tier + 2);
+    r[0] = Math.max(r[0], stars); r[1] = Math.max(r[1], hits);
+    s.stats.drills = (s.stats.drills || 0) + 1;
+    if (pay) earn(pay);
+    const total = drillStars();
+    const prizes = DRILL_PRIZES.filter((p) => before < p.at && total >= p.at);
+    prizes.forEach((p) => p.give());
+    const opened = TIERS.filter((t, i) => !openBefore[i] && tierOpen(i)).map((t) => t.name);
+    persist();
+    return { stars, best: r[0], gained, pay, total, max: DRILLS.length * 3, prizes: prizes.map((p) => p.text), opened, next: nextDrill(id), money: s.money };
+  }
+  function drillPrizes() { const total = drillStars(); return DRILL_PRIZES.map((p) => ({ at: p.at, text: p.text, got: total >= p.at })); }
+  // how much steadier the clinic has made your release (multiplies the drift)
+  function steady() { return (perk('steady') ? 0.85 : 1) * (perk('surgeon') ? 0.9 : 1); }
+
   // ---- Pro Shop ----
   function ballCatalog() { return BALLS.filter((b) => !b.gift || isOwned(b.id)); }
   // Sal knocks 10% off once you've bought two balls from her
@@ -474,6 +622,7 @@ const League = (() => {
     ballCatalog, owned, isOwned, equippedId, equippedBall, buyBall, equipBall, ballPrice, loyal,
     upgradeCatalog: () => UPGRADES.slice(), hasUpgrade, buyUpgrade, buzz, winPay, friend, pizzaMult, repairMult, useShift, skipShift,
     spend, bump, maxStat, perk, setPerk, hasItem, addItem, itemsOf, questStep, setQuest, qs, giveBall, toppings, recordPractice,
+    drill, drillTiers, drillStars, drillPrizes, drillRacks, recordDrill, nextDrill, steady,
     payNote, eventFor, betInfo, bossTarget, bossReady, openBoss, beginChallenge, recordChallenge, OIL, EVENTS,
     get event() { return currentEvent(); },
     get stats() { return Object.assign({}, load().stats); },
@@ -485,12 +634,19 @@ const League = (() => {
     get h2h() { return JSON.parse(JSON.stringify(load().h2h)); },
     get absWeek() { const s = load(); return (s.season - 1) * WEEKS + Math.min(s.week, WEEKS + 1); },
     get bossCut() { return BOSS_CUT; },
-    get titlePurse() { return TITLE_PURSE; },
+    get titlePurse() { return titlePurse(); },
     get upgrades() { return Object.assign({}, load().upgrades); },
     get shifts() { return load().done ? 0 : load().shifts; },
     get shiftsPerWeek() { return SHIFTS_PER_WEEK; },
     get slot() { const s = load(); return s.done ? 2 : Math.max(0, Math.min(2, SHIFTS_PER_WEEK - s.shifts)); },
     get season() { return load().season; },
+    get div() { return load().div || 0; },
+    get divName() { return DIVS[load().div || 0].name; },
+    get divs() { return DIVS.map((d, i) => Object.assign({ n: i, here: i === (load().div || 0) }, d)); },
+    // 'up' or 'down' once, right after a season that moved you
+    takeMoved() { const s = load(), m = s.moved; if (m) { s.moved = ''; persist(); } return m || ''; },
+    // where a finish of `r` sends you next season
+    nextDiv(r) { const d = load().div || 0; return r === 1 && d < TOP ? d + 1 : r >= 6 && d > 0 ? d - 1 : d; },
     get titles() { return load().titles; },
     get wins() { return load().wins; },
     get jobs() { return Object.assign({}, load().jobs); },
