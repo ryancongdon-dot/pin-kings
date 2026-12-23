@@ -31,6 +31,11 @@ const Scene = (() => {
   const Z_HEAD = -18.29;      // head-pin z (60ft from the foul line)
   const DX = 0.1524;          // half the 12" pin spacing
   const DZ = 0.264;           // row depth spacing
+  // The lane ends just behind the back row, as a real pin deck does. Past it is the
+  // pit: the ball and any pin knocked back there drop out of play.
+  const LANE_END = Z_HEAD - 3 * DZ - 0.32;
+  const LANE_BOX_LEN = 1.5 - LANE_END, LANE_BOX_Z = (1.5 + LANE_END) / 2;   // every lane-long box runs from z=1.5 to the pit
+  const PIT_DROP = 0.55;      // how far the pit floor sits below the lane
   // Small fixed step prevents the fast ball from tunnelling THROUGH the thin pins
   // (at 1/60 a 22mph ball moves further than a ball+pin radius per step).
   const FIXED = 1 / 240;       // small steps: a fast ball moves 4 cm a step, never through a pin
@@ -54,6 +59,7 @@ const Scene = (() => {
     // Nobody releases a ball perfectly. The harder the throw, the further it can
     // drift from the drawn line by the time it reaches the pins (metres, 1 sigma).
     driftMin: 0.006, driftMax: 0.030,
+    carry: 0.5,                      // share of its speed the ball always keeps through the pins
   };
   // how pins, ball and deck meet (wood-on-wood numbers; see makePinBody)
   const TUNE = {
@@ -62,7 +68,7 @@ const Scene = (() => {
     pinPinF: 0.22, pinPinE: 0.5,      // pin into pin
     pinAngD: 0.1, pinLinD: 0.02,      // a standing pin: free to wobble
     downAngD: 0.55, downLinD: 0.3,    // a fallen pin: drags on the deck, rolls a little, stops
-    maxUp: 3.0, maxSpeed: 13,         // pins hop and scatter; they never rocket into the ceiling
+    maxUp: 2.2, maxSpeed: 13,         // pins hop and scatter; they never rocket into the ceiling
   };
   let muted = false;                // true while measuring throws off-screen
   let guide = true;                // the drawn line; Sal's no-line drills switch it off
@@ -100,6 +106,7 @@ const Scene = (() => {
   let hookScale = 1;               // equipped ball's hook multiplier (Pro Shop)
   let rollTime = 0;
   let inGutter = false;
+  let carrySpeed = 0;               // the least forward speed the ball keeps while it is among the pins
   let settleTimer = 0;
   let onSettled = null;
   let onImpact = null;              // fired when the ball strikes a pin (strength 0..1)
@@ -203,8 +210,8 @@ const Scene = (() => {
   function buildLane() {
     // lane surface (warm honey wood, the bright crisp playfield layer)
     const laneMat = new THREE.MeshStandardMaterial({ color: 0xeaa23a, roughness: look.wax ? 0.14 : 0.36, metalness: look.wax ? 0.12 : 0.05 });
-    const lane = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2, 0.2, LANE_LEN + 2), laneMat);
-    lane.position.set(0, -0.1, -LANE_LEN / 2 + 0.5);
+    const lane = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2, 0.2, LANE_BOX_LEN), laneMat);
+    lane.position.set(0, -0.1, LANE_BOX_Z);
     lane.receiveShadow = true;
     scene.add(lane);
 
@@ -212,16 +219,16 @@ const Scene = (() => {
     const seamMat = new THREE.MeshStandardMaterial({ color: 0x8a5a23, roughness: 0.6 });
     for (let i = -3; i <= 3; i++) {
       if (i === 0) continue;
-      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.205, LANE_LEN + 2), seamMat);
-      seam.position.set(i * (LANE_HW / 3.5), -0.097, -LANE_LEN / 2 + 0.5);
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.205, LANE_BOX_LEN), seamMat);
+      seam.position.set(i * (LANE_HW / 3.5), -0.097, LANE_BOX_Z);
       scene.add(seam);
     }
 
     // gutters (cool blue channels — contrast against the warm lane)
     const gutMat = new THREE.MeshStandardMaterial({ color: 0x2b2752, roughness: 0.45 });
     for (const s of [-1, 1]) {
-      const gut = new THREE.Mesh(new THREE.BoxGeometry(GUTTER_W, 0.2, LANE_LEN + 2), gutMat);
-      gut.position.set(s * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, -LANE_LEN / 2 + 0.5);
+      const gut = new THREE.Mesh(new THREE.BoxGeometry(GUTTER_W, 0.2, LANE_BOX_LEN), gutMat);
+      gut.position.set(s * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, LANE_BOX_Z);
       gut.receiveShadow = true;
       scene.add(gut);
     }
@@ -240,9 +247,10 @@ const Scene = (() => {
     scene.add(foul);
 
     // pin deck + back wall (the hazy BACKGROUND layer)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2 + GUTTER_W * 2, 0.2, 2.2),
+    // the pit floor behind the lane, wide enough to run behind the neighbour lanes too
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(12, 0.2, 3.2),
       new THREE.MeshStandardMaterial({ color: 0x15101f, roughness: 0.8 }));
-    deck.position.set(0, -0.1, -LANE_LEN - 0.4);
+    deck.position.set(0, -0.1 - PIT_DROP, LANE_END - 1.6);
     deck.receiveShadow = true;
     scene.add(deck);
 
@@ -288,13 +296,13 @@ const Scene = (() => {
     const pitch = LANE_HW * 2 + GUTTER_W * 2 + 0.16;
     for (const s of [-1, 1]) for (let k = 1; k <= 2; k++) {
       const nx = s * k * pitch;
-      const lane = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2, 0.2, LANE_LEN + 2), dimLane);
-      lane.position.set(nx, -0.105, -LANE_LEN / 2 + 0.5);
+      const lane = new THREE.Mesh(new THREE.BoxGeometry(LANE_HW * 2, 0.2, LANE_BOX_LEN), dimLane);
+      lane.position.set(nx, -0.105, LANE_BOX_Z);
       lane.receiveShadow = true;
       scene.add(lane);
       for (const g of [-1, 1]) {
-        const gut = new THREE.Mesh(new THREE.BoxGeometry(GUTTER_W, 0.2, LANE_LEN + 2), dimGut);
-        gut.position.set(nx + g * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, -LANE_LEN / 2 + 0.5);
+        const gut = new THREE.Mesh(new THREE.BoxGeometry(GUTTER_W, 0.2, LANE_BOX_LEN), dimGut);
+        gut.position.set(nx + g * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, LANE_BOX_Z);
         scene.add(gut);
       }
       // a full rack on each neighbour lane (set dressing, no physics)
@@ -309,8 +317,8 @@ const Scene = (() => {
     // divider caps between lanes (the ball-return humps)
     const capMat = new THREE.MeshStandardMaterial({ color: 0x3a2c66, roughness: 0.6 });
     for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, LANE_LEN + 2), capMat);
-      cap.position.set(s * (pitch / 2 + k * pitch), -0.04, -LANE_LEN / 2 + 0.5);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, LANE_BOX_LEN), capMat);
+      cap.position.set(s * (pitch / 2 + k * pitch), -0.04, LANE_BOX_Z);
       scene.add(cap);
     }
     // carpet flanks between approach and walls
@@ -419,25 +427,45 @@ const Scene = (() => {
 
     // lane floor (top at y=0)
     const lane = new CANNON.Body({ mass: 0, material: laneMat,
-      shape: new CANNON.Box(new CANNON.Vec3(LANE_HW, 0.1, (LANE_LEN + 2) / 2)) });
-    lane.position.set(0, -0.1, -LANE_LEN / 2 + 0.5);
+      shape: new CANNON.Box(new CANNON.Vec3(LANE_HW, 0.1, LANE_BOX_LEN / 2)) });
+    lane.position.set(0, -0.1, LANE_BOX_Z);
     world.addBody(lane);
 
     // gutters (lower floors) + outer walls so a wide ball drops in and rolls on
     for (const s of [-1, 1]) {
       const gut = new CANNON.Body({ mass: 0, material: laneMat,
-        shape: new CANNON.Box(new CANNON.Vec3(GUTTER_W / 2, 0.1, (LANE_LEN + 2) / 2)) });
-      gut.position.set(s * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, -LANE_LEN / 2 + 0.5);
+        shape: new CANNON.Box(new CANNON.Vec3(GUTTER_W / 2, 0.1, LANE_BOX_LEN / 2)) });
+      gut.position.set(s * (LANE_HW + GUTTER_W / 2), -0.1 - GUTTER_DROP, LANE_BOX_Z);
       world.addBody(gut);
       const wall = new CANNON.Body({ mass: 0,
-        shape: new CANNON.Box(new CANNON.Vec3(0.05, 0.3, (LANE_LEN + 2) / 2)) });
-      wall.position.set(s * (LANE_HW + GUTTER_W + 0.05), 0.1, -LANE_LEN / 2 + 0.5);
+        shape: new CANNON.Box(new CANNON.Vec3(0.05, 0.3, LANE_BOX_LEN / 2)) });
+      wall.position.set(s * (LANE_HW + GUTTER_W + 0.05), 0.1, LANE_BOX_Z);
       world.addBody(wall);
     }
     // back wall behind the pins (stops everything in the pit)
     const back = new CANNON.Body({ mass: 0, material: softMat, shape: new CANNON.Box(new CANNON.Vec3(3, 1, 0.1)) });
-    back.position.set(0, 0.8, -LANE_LEN - 0.5);
+    back.position.set(0, 0.8 - PIT_DROP, LANE_END - 1.1);
     world.addBody(back);
+    const pit = new CANNON.Body({ mass: 0, material: softMat, shape: new CANNON.Box(new CANNON.Vec3(3, 0.1, 0.8)) });
+    pit.position.set(0, -0.1 - PIT_DROP, LANE_END - 0.8);
+    world.addBody(pit);
+    for (const s of [-1, 1]) {   // pit side walls, so nothing rolls out from behind the lane
+      const side = new CANNON.Body({ mass: 0, material: softMat, shape: new CANNON.Box(new CANNON.Vec3(0.05, 1, 0.8)) });
+      side.position.set(s * (LANE_HW + GUTTER_W + 0.1), 0.3 - PIT_DROP, LANE_END - 0.8);
+      world.addBody(side);
+    }
+    // A bowling ball is far too heavy to hop. Without this it rode up over the
+    // pins' bases and sailed through the air, so it is held to the lane after
+    // every physics step until it drops into the pit.
+    world.addEventListener('postStep', () => {
+      const b = ballBody;
+      if (b.type !== CANNON.Body.DYNAMIC) return;
+      if (b.velocity.y > 0) b.velocity.y = 0;
+      if (b.position.z < LANE_END) { b.linearDamping = 0.9; return; }   // in the pit: come to rest
+      if (b.position.y > BALL_R) b.position.y = BALL_R;
+      // it also keeps most of its pace through the rack instead of stalling on a fallen pin
+      if (rolling && !inGutter && b.velocity.z > -carrySpeed) b.velocity.z = -carrySpeed;
+    });
 
     Scene._pinMat = pinMat;
     Scene._ballMat = ballMat;
@@ -511,12 +539,13 @@ const Scene = (() => {
   function pinTilt(p) { p.body.quaternion.vmult(_y, _up); return _up.y; }   // 1 = upright
   function pinIsDown(p) {
     const b = p.body.position;
-    return pinTilt(p) < 0.85 || b.y < PIN_COM - 0.06 || Math.abs(b.x) > LANE_HW + 0.02 || b.z < -LANE_LEN - 0.2;
+    return pinTilt(p) < 0.85 || b.y < PIN_COM - 0.06 || Math.abs(b.x) > LANE_HW + 0.02 || b.z < LANE_END;
   }
 
   function placeBall(x) {
     inGutter = false;
     ballBody.velocity.set(0, 0, 0);
+    ballBody.linearDamping = 0;
     ballBody.angularVelocity.set(0, 0, 0);
     ballBody.position.set(clamp(x, -LANE_HW + BALL_R, LANE_HW - BALL_R), BALL_R, 0.15);
     ballBody.quaternion.set(0, 0, 0, 1);
@@ -642,7 +671,8 @@ const Scene = (() => {
       const b = ballBody;
       curSpeed *= (1 - SHOT.fwdDecay * dt);
 
-      if (!inGutter && Math.abs(b.position.x) > LANE_HW + 0.01) inGutter = true;
+      // a gutter ball leaves the lane before the pins; one knocked sideways off the deck is not
+      if (!inGutter && b.position.z > Z_HEAD && Math.abs(b.position.x) > LANE_HW + 0.01) inGutter = true;
 
       // kinematic lateral steering along the designed arc, until just before the
       // pins — then hand off to pure physics so the strike is a real collision.
@@ -668,6 +698,7 @@ const Scene = (() => {
         b.type = CANNON.Body.DYNAMIC;
         b.updateMassProperties();
         b.velocity.z = -curSpeed; b.velocity.y = 0;
+        carrySpeed = curSpeed * SHOT.carry; b.linearDamping = 0;
         if (b.wakeUp) b.wakeUp();
       }
     }
@@ -685,7 +716,7 @@ const Scene = (() => {
 
     if (rolling) {
       const ballStopped = ballBody.velocity.lengthSquared() < 0.04;
-      const ballPastPins = ballBody.position.z < Z_HEAD - 4 * DZ - 0.4;
+      const ballPastPins = ballBody.position.z < LANE_END - BALL_R;
       const ballGuttered = inGutter && ballBody.position.z < -6;
       // standing pins must be dead still (one may yet topple); fallen ones only slow
       let pinsCalm = true;
@@ -723,16 +754,17 @@ const Scene = (() => {
     muted = true; onSettled = (r) => { res = r; };
     setRack(o.standing || null); placeBall(o.aimX || 0);
     roll({ power: o.power == null ? 0.7 : o.power, curve: o.curve || 0, spin: o.spin == null ? 0.4 : o.spin, drift: o.drift });
-    let n = 0, entryX = null, exitV = null, maxY = 0;
+    let n = 0, entryX = null, exitV = null, maxY = 0, ballMaxY = 0;
     while (rolling && n++ < 1500) {
       stepPhysics(1 / 60);
       const bz = ballBody.position.z;
       if (entryX == null && bz <= Z_HEAD + BALL_R + 0.07) entryX = ballBody.position.x;
       if (exitV == null && bz <= Z_HEAD - 3 * DZ - 0.25) exitV = -ballBody.velocity.z;
       for (const p of pins) if (p.body.position.y > maxY) maxY = p.body.position.y;
+      if (ballBody.position.y > ballMaxY) ballMaxY = ballBody.position.y;
     }
     muted = false; onSettled = keep;
-    return { down: res ? res.down : [], gutter: res ? res.gutter : false, entryX, exitV, secs: n / 60, maxY };
+    return { down: res ? res.down : [], gutter: res ? res.gutter : false, entryX, exitV, secs: n / 60, maxY, ballMaxY, ballEnd: { x: ballBody.position.x, y: ballBody.position.y, z: ballBody.position.z } };
   }
 
   // impact dust: a short-lived burst of glowing specks
