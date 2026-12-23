@@ -100,6 +100,12 @@ To add an award later: add a line to `achievements.js`, run
 - **Verified:** the signing and upload job. Its first build reached App Store
   Connect on 23 December 2026. It runs on macOS 26 with Xcode 26, which Apple
   requires for uploads.
+- **Verified:** the Game Center plugin compiles, and the signed app carries the
+  Game Center entitlement (signing check on 23 December 2026, nothing uploaded).
+  The setup script's preview ran against App Store Connect and found the app.
+- **Not verified:** Game Center on a real iPhone. Signing in, the award banners
+  and the Game Center page need a look through TestFlight, after the awards
+  exist in App Store Connect.
 - **Not verified:** how the game feels on a real iPhone. It was tested in a
   desktop browser at phone sizes with touch input. Sound, performance of the 3D
   lane, and the notch area need a look on the device through TestFlight.
