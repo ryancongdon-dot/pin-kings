@@ -47,7 +47,7 @@ The game is in `games/bowling/`. No build step. Plain scripts, loaded in order:
 `px/px.js` (palette, sprite buffers, bitmap fonts, canvas scaling), `px/chars.js`
 (the cast), `px/world.js` (the alley), `px/icons.js`, `px/ui.js` + `px/ui.css`
 (dialogue, menus, windows), `px/mini.js` (minigame frame), `league.js` (save, season,
-economy, quests, events), `story.js` (chapters, quests, dialogue), `journal.js`,
+economy, quests, events), `achievements.js` (awards, and Game Center in the iPhone app), `story.js` (chapters, quests, dialogue), `journal.js`,
 `claw.js`, `audio.js` (synthesised sound and music), `main.js` (the alley),
 `game.js` + `scene3d.js` (bowling, three.js + cannon.js), `pizza.js`, `arcade.js`. The save lives in the browser's localStorage.
 

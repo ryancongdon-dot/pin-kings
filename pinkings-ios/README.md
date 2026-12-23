@@ -64,6 +64,35 @@ Apple ties an app to a person or company, so these steps need your account.
    analytics). Then add the TestFlight build to the version and press
    Submit for Review.
 
+## Game Center awards
+
+The game has 35 awards (`../games/bowling/achievements.js`). In a browser they
+show as pop-ups and on the Awards page of the journal. In the iPhone app they are
+also sent to Game Center, with a badge picture for each (`gamecenter/badges`).
+
+Game Center only accepts awards that exist in App Store Connect under the same
+IDs. `gamecenter/setup.mjs` enters them for you, using the same API key as the
+upload:
+
+1. On GitHub: Actions > iOS app > Run workflow. Set **Game Center awards in App
+   Store Connect** to `preview` and run it. The log lists what it would create.
+2. Run it again with `apply`. It turns Game Center on for the app and creates
+   each award with its title, descriptions, points and badge. It can be run
+   again at any time; it only adds what is missing.
+3. Upload a new build (a new `ios-` tag). On the iPhone, sign in under
+   Settings > Game Center, then play. Awards work in TestFlight builds before
+   Apple has reviewed them.
+4. When you submit the app for review, add the awards to the submission: on the
+   app's version page in App Store Connect, find the Game Center section, tick
+   it, and add the achievements. Apple reviews them with the app.
+
+After an award is live on the App Store, its ID and points are fixed and it can
+no longer be deleted, so settle the list before the first public release.
+
+To add an award later: add a line to `achievements.js`, run
+`node gamecenter/make-badges.mjs` to draw its badge, and run the workflow with
+`apply` again. Game Center allows 100 awards and 1,000 points; 900 are used.
+
 ## What is verified and what is not
 
 - **Verified:** the web bundle script, `cap sync`, and the unsigned simulator

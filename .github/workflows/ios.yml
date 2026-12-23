@@ -9,6 +9,10 @@
 #                 Before it uploads, it signs a copy and checks that the Game Center
 #                 entitlement is in it. Start it by hand with "sign_check" ticked to
 #                 do only that check, with no upload.
+#   gamecenter  : sets up the Game Center awards in App Store Connect from the list
+#                 in games/bowling/achievements.js. Runs only when started by hand
+#                 with "gamecenter" set to "preview" (shows what it would change)
+#                 or "apply" (makes the changes). See pinkings-ios/gamecenter.
 #
 # Secrets needed for the testflight job (Settings > Secrets and variables > Actions):
 #   APPLE_TEAM_ID   your 10-character Apple Developer Team ID
@@ -33,9 +37,14 @@ on:
         description: 'Sign and check the app, without uploading'
         type: boolean
         default: false
+      gamecenter:
+        description: 'Game Center awards in App Store Connect'
+        type: choice
+        options: ['leave alone', 'preview', 'apply']
+        default: 'leave alone'
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ (inputs.gamecenter == 'preview' || inputs.gamecenter == 'apply') && 'gamecenter' || 'build' }}
   cancel-in-progress: true
 
 jobs:
@@ -43,7 +52,7 @@ jobs:
     name: Build for the simulator
     # skipped for an upload: the archive below compiles the same code, and waiting
     # for a second Mac only slows a release down
-    if: ${{ !(startsWith(github.ref, 'refs/tags/ios-') || inputs.upload || inputs.sign_check) }}
+    if: ${{ !(startsWith(github.ref, 'refs/tags/ios-') || inputs.upload || inputs.sign_check || inputs.gamecenter == 'preview' || inputs.gamecenter == 'apply') }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -172,3 +181,25 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
+
+  gamecenter:
+    name: Set up Game Center awards
+    if: inputs.gamecenter == 'preview' || inputs.gamecenter == 'apply'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Preview the changes
+        if: inputs.gamecenter == 'preview'
+        run: node pinkings-ios/gamecenter/setup.mjs
+      - name: Make the changes
+        if: inputs.gamecenter == 'apply'
+        run: node pinkings-ios/gamecenter/setup.mjs --apply

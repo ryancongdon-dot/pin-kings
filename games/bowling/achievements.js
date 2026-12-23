@@ -21,9 +21,10 @@ const Ach = (() => {
   const TEAMS = 6;
 
   // id, name, what to do, what you did, points (Game Center allows 1000 in all;
-  // this list uses 750), icon from px/icons.js, goal and how far along you are.
-  // `secret` awards stay hidden until earned.
-  const A = (group, id, name, todo, did, pts, icon, goal, val, secret) => ({ group, id, name, todo, did, pts, icon, goal, val, secret: !!secret });
+  // this list uses 900), icon from px/icons.js, goal and how far along you are.
+  // `secret` awards stay hidden until earned. `needs` names a part of the game
+  // (a League function) that has to exist before the award is shown.
+  const A = (group, id, name, todo, did, pts, icon, goal, val, secret, needs) => ({ group, id, name, todo, did, pts, icon, goal, val, secret: !!secret, needs: needs || '' });
   const LIST = [
     A('Bowling', 'first_strike', 'First Strike', 'Finish a game with a strike on the sheet.', 'You bowled a strike.', 5, 'pin', 1, (c) => c.st.strikes),
     A('Bowling', 'turkey', 'Turkey', 'Bowl three strikes in a row.', 'You bowled three strikes in a row.', 10, 'flame', 3, (c) => c.st.maxStreak),
@@ -43,7 +44,7 @@ const Ach = (() => {
     A('League', 'champions', 'League Champions', 'Win the league title.', 'You won the Strike Valley League.', 30, 'trophy', 1, (c) => c.s.titles),
     A('League', 'dynasty', 'Dynasty', 'Win the league title three times.', 'Three league titles.', 40, 'trophy', 3, (c) => c.s.titles),
     A('League', 'beat_dutch', 'Closing the Closer', 'Beat Dutch Marlowe in a challenge match.', 'You beat Dutch Marlowe.', 30, 'bang', 1, (c) => c.boss),
-    A('League', 'dutch_3', 'Dutch Treat', 'Beat Dutch Marlowe three times.', 'You have beaten Dutch Marlowe three times.', 30, 'bang', 3, (c) => c.boss),
+    A('League', 'dutch_3', 'Dutch Treat', 'Beat Dutch Marlowe three times.', 'You have beaten Dutch Marlowe three times.', 30, 'flame', 3, (c) => c.boss),
 
     A('Story', 'new_hire', 'New Hire', 'Start work at Strike Valley Lanes.', 'You started work at Strike Valley Lanes.', 5, 'door', 1, (c) => c.ch),
     A('Story', 'note_paid', 'Paid in Full', 'Pay off the bank note.', 'The bank note is paid off.', 40, 'bill', 1, (c) => (c.noteLeft <= 0 ? 1 : 0)),
@@ -52,12 +53,18 @@ const Ach = (() => {
     A('Story', 'front_page', 'Front Page News', 'Earn 7 newspaper clippings.', 'June has written 7 stories about you.', 20, 'paper', 7, (c) => c.count('clip')),
 
     A('The Alley', 'pies_100', 'Hundred Pies', 'Serve 100 pizzas.', 'You have served 100 pizzas.', 20, 'pizza', 100, (c) => c.st.pies),
-    A('The Alley', 'perfect_25', 'Golden Crust', 'Serve 25 perfect pizzas.', 'You have served 25 perfect pizzas.', 20, 'pizza', 25, (c) => c.st.perfect),
+    A('The Alley', 'perfect_25', 'Golden Crust', 'Serve 25 perfect pizzas.', 'You have served 25 perfect pizzas.', 20, 'star', 25, (c) => c.st.perfect),
     A('The Alley', 'critic', 'Rave Review', "Bake a perfect pie for June's review.", 'June gave the pizza a rave review.', 15, 'paper', 1, (c) => c.st.critic),
     A('The Alley', 'cabs_50', 'Bench Tech', 'Fix 50 arcade cabinets.', 'You have fixed 50 arcade cabinets.', 20, 'wrench', 50, (c) => c.st.cabs),
     A('The Alley', 'claw_all', 'Claw Master', 'Win all 8 prizes from the claw machine.', 'You won every prize in the claw machine.', 30, 'claw', 8, (c) => c.count('plush')),
     A('The Alley', 'renovator', 'Fixer-Upper', 'Buy 5 renovations for the alley.', 'You have bought 5 renovations.', 30, 'gear', 5, (c) => Object.keys(c.s.upgrades || {}).length),
     A('The Alley', 'collector', 'Ball Collector', 'Own 5 bowling balls.', 'You own 5 bowling balls.', 30, 'bag', 5, (c) => (c.s.owned || []).length),
+
+    A('Career', 'clinic_30', 'Star Pupil', "Earn 30 stars in Sal's clinic.", "You earned 30 stars in Sal's clinic.", 20, 'target', 30, (c) => c.stars, false, 'drillStars'),
+    A('Career', 'clinic_120', 'Top of the Class', "Earn all 120 stars in Sal's clinic.", "You earned every star in Sal's clinic.", 40, 'star', 120, (c) => c.stars, false, 'drillStars'),
+    A('Career', 'promoted', 'Moving Up', 'Get promoted out of the Rookie League.', 'You were promoted out of the Rookie League.', 10, 'arrow', 1, (c) => c.s.div, false, 'nextDiv'),
+    A('Career', 'masters', 'Masters League', 'Reach the Masters League.', 'You reached the Masters League.', 30, 'cal', 4, (c) => c.s.div, false, 'nextDiv'),
+    A('Career', 'masters_title', 'King of the Valley', 'Win the Masters League title.', 'You won the Masters League title.', 50, 'trophy', 1, (c) => c.count('trophy:masters'), true, 'nextDiv'),
   ];
   const BY = {}; LIST.forEach((a) => { BY[a.id] = a; });
 
@@ -67,18 +74,19 @@ const Ach = (() => {
     const L = typeof window !== 'undefined' && window.League;
     const s = (L ? L.load() : read(SAVE_KEY)) || {};
     const story = read(STORY_KEY) || {};
-    const items = s.items || [], h2h = s.h2h || {}, q = s.quests || {};
+    const items = s.items || [], h2h = s.h2h || {}, q = s.quests || {}, drills = s.drills || {};
     return {
       s, st: s.stats || {}, ch: story.ch || 0, noteLeft: L ? L.noteLeft : 1500 - (s.note || 0), boss: (s.boss && s.boss.wins) || 0,
+      stars: L && L.drillStars ? L.drillStars() : Object.keys(drills).reduce((n, k) => n + ((drills[k] && drills[k][0]) || 0), 0),
       beaten: Object.keys(h2h).filter((t) => h2h[t] && h2h[t][1] > 0).length,
       quests: Object.keys(QUEST_STEPS).filter((id) => q[id] >= QUEST_STEPS[id]).length,
-      count: (kind) => items.filter((i) => i.indexOf(kind + ':') === 0).length,
+      count: (kind) => items.filter((i) => i === kind || i.indexOf(kind + ':') === 0).length,
     };
   }
   // every award with how far along it is: { a, val, pct, got }
   function progress() {
-    const c = context(), st = store();
-    return LIST.map((a) => {
+    const c = context(), st = store(), L = window.League || {};
+    return LIST.filter((a) => !a.needs || st.got[a.id] || typeof L[a.needs] === 'function').map((a) => {
       const val = Math.max(0, Math.min(a.goal, Number(a.val(c)) || 0));
       const got = !!st.got[a.id];
       return { a, val: got ? a.goal : val, pct: got ? 100 : Math.floor((val / a.goal) * 100), got };
@@ -169,9 +177,9 @@ const Ach = (() => {
   function page(el) {
     style();
     const h = UI.h, list = progress();
-    const got = list.filter((p) => p.got), pts = got.reduce((n, p) => n + p.a.pts, 0), all = LIST.reduce((n, a) => n + a.pts, 0);
+    const got = list.filter((p) => p.got), pts = got.reduce((n, p) => n + p.a.pts, 0), all = list.reduce((n, p) => n + p.a.pts, 0);
     const head = h('div', 'ach-head');
-    head.appendChild(h('div', 'grow', '<b class="px-gold">' + got.length + ' / ' + LIST.length + '</b> awards earned <span class="px-dim">&nbsp;' + pts + ' of ' + all + ' points</span>'));
+    head.appendChild(h('div', 'grow', '<b class="px-gold">' + got.length + ' / ' + list.length + '</b> awards earned <span class="px-dim">&nbsp;' + pts + ' of ' + all + ' points</span>'));
     if (native) {
       const b = h('button', 'px-btn small'); b.appendChild(Icons.el('trophy', 0.67)); b.appendChild(h('span', null, 'Game Center'));
       b.addEventListener('click', () => { if (window.GameAudio) GameAudio.play('tick'); showGameCenter(); });
