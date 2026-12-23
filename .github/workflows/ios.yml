@@ -47,9 +47,12 @@ on:
         type: string
         default: macos-26-intel
 
+# Checks, uploads and the Game Center setup queue separately, so starting an upload
+# never cancels a check. A run in progress is left to finish: a cancelled run
+# sends a failure email.
 concurrency:
-  group: ios-${{ github.ref }}-${{ (inputs.gamecenter == 'preview' || inputs.gamecenter == 'apply') && 'gamecenter' || 'build' }}
-  cancel-in-progress: true
+  group: ios-${{ github.ref }}-${{ (inputs.gamecenter == 'preview' || inputs.gamecenter == 'apply') && 'gamecenter' || github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   build-check:
@@ -57,7 +60,7 @@ jobs:
     # skipped for an upload: the archive below compiles the same code, and waiting
     # for a second Mac only slows a release down
     if: ${{ !(startsWith(github.ref, 'refs/tags/ios-') || inputs.upload || inputs.sign_check || inputs.gamecenter == 'preview' || inputs.gamecenter == 'apply') }}
-    runs-on: macos-26
+    runs-on: macos-26-intel   # the arm Macs often never start; see the runner input above
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
