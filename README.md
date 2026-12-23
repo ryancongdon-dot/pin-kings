@@ -25,6 +25,10 @@ week you get two free shifts and then league night:
 - **Lane conditions** change week to week (dry boards hook more, fresh oil hooks
   less), every league night carries two **side bets**, and Vale's hired professional
   can be challenged once a week for money off the note.
+- **Ranks.** Every pizza served and cabinet fixed counts toward eight ranks with Rosa
+  and eight with Mac. Each rank makes the shift harder (hungrier customers, a rush when
+  the late league lets out, machines with more wrong with them) and pays 8% more.
+  Every pay figure is in the `PAY` block at the top of `league.js`.
 - **Sal's clinic** (talk to Sal): forty set pin layouts on the practice lane, in five
   tiers, with three stars each. Single pins, buckets, splits, pick shots, drills with
   the guide line switched off, random leaves on a shot clock and strikes on demand.

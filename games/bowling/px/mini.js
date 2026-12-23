@@ -147,12 +147,14 @@ const Mini = (() => {
   // o: { kind:'pizza'|'repair', from, who, title, pay, rows:[[label, value]], quote, mood }
   function finish(o) {
     st.running = false;
+    const before = L && L.job ? L.job(o.kind) : null;
     const onClock = L ? L.useShift(o.kind) : false;
     const pay = onClock ? o.pay : 0;
     if (L && pay) L.addMoney(pay);
     if (L && onClock && o.record) o.record(pay);       // record book and quests only count real shifts
     const n = L ? (L.jobs[o.kind] || 0) : 0, need = L ? L.friendAt : 3;
-    sfx(pay >= o.good ? 'fanfare' : 'good');
+    const job = before ? L.job(o.kind) : null, up = !!job && job.rank > before.rank;
+    sfx(up || pay >= o.good ? 'fanfare' : 'good');
     UI.win({ title: o.title, icon: 'coin', size: 'narrow', closable: false,
       body: (el) => {
         const top = UI.h('div', 'mini-brief');
@@ -162,10 +164,11 @@ const Mini = (() => {
         top.appendChild(UI.h('div', 'mini-pay', '$' + pay));
         el.appendChild(top);
         const list = UI.h('div', 'px-list mini-list');
-        list.innerHTML = o.rows.map((r) => `<div class="px-row mini-row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('') +
+        list.innerHTML = (up ? `<div class="px-row on mini-row"><span>PROMOTED: ${job.name}. Shift pay +${job.bonus}%, and the work gets harder.</span><b>RANK ${job.rank}</b></div>` : '') + o.rows.map((r) => `<div class="px-row mini-row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('') +
           (onClock ? '' : '<div class="px-row mini-row"><span>Off the clock - no shifts left this week</span><b>$0</b></div>') +
           (L ? `<div class="px-row mini-row"><span>Your cash</span><b>$${L.money}</b></div>` : '') +
-          (n < need ? `<div class="px-row mini-row"><span>Shifts with ${o.whoName}</span><b>${n} / ${need}</b></div>` : '');
+          (n < need ? `<div class="px-row mini-row"><span>Shifts with ${o.whoName}</span><b>${n} / ${need}</b></div>` : '') +
+          (job ? `<div class="px-row mini-row"><span>${job.name}` + (job.next == null ? ', top rank' : `, ${job.next - job.xp} ${job.unit} to ${job.nextName}`) + `</span><b>${job.next == null ? job.xp : job.xp + ' / ' + job.next}</b></div>` : '');
         el.appendChild(list);
       },
       buttons: [{ label: 'Back to the alley', onClick: () => leave(o.from) }] });

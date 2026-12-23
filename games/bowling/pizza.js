@@ -81,11 +81,17 @@
   const NAME = { pep: 'pepperoni', mush: 'mushroom', olive: 'olive', basil: 'basil', pine: 'pineapple', onion: 'onion' };
 
   // ---------- state ----------
-  const SEATS = 5, SHIFT_MS = 90000, CUT = 0.15;
+  // every dollar figure lives in League.PAY; your rank with Rosa sets how hard the rush is
+  const PAYS = (L && L.PAY) ? L.PAY.pizza : { cut: 0.15, perfect: 18, ok: 12, perTop: 2, wrong: 3, ruined: 6, tipBase: 1, tipPatience: 1.5, tipComboMax: 2, tipOk: 1, rush: 1.5, inspectorPass: 15, inspectorFine: 10, criticRave: 12, good: 35 };
+  const JOB = L && L.job ? L.job('pizza') : { rank: 1, heat: 0, name: '' };
+  const HEAT = JOB.heat;                    // 0..7: faster seats, bigger orders, less patience
+  // from Line Cook up, the late league lets out mid-shift: a burst of customers who pay more
+  const RUSHES = HEAT >= 5 ? [[62000, 50000], [30000, 18000]] : HEAT >= 2 ? [[50000, 36000]] : [];
+  const SEATS = 5, SHIFT_MS = 90000, CUT = PAYS.cut;
   const CAST = ['vince', 'doreen', 'rex', 'mimi', 'kap', 'benny', 'gus', 'mac', 'sal'];
   const S = {
     seats: new Array(SEATS).fill(null), ticket: -1, on: [], oven: [null, null],
-    sales: 0, tips: 0, served: 0, perfect: 0, combo: 0, lost: 0, specials: 0, vip: VIP ? 'due' : '',
+    rush: false, rushPies: 0, sales: 0, tips: 0, served: 0, perfect: 0, combo: 0, lost: 0, specials: 0, vip: VIP ? 'due' : '',
     clock: SHIFT_MS, spawn: 500, rosa: { text: '', mood: 'smile', t: 0 }, over: false, seed: (Math.random() * 1e6) | 0,
   };
   const G = {};
@@ -194,6 +200,7 @@
   }
 
   // ---------- customers ----------
+  const inRush = () => RUSHES.some((r) => S.clock <= r[0] && S.clock > r[1]);
   function spawn() {
     const empty = []; S.seats.forEach((s, i) => { if (!s) empty.push(i); });
     if (!empty.length) return;
@@ -201,12 +208,12 @@
     const seated = S.seats.filter(Boolean).map((c) => c.who);
     const free = CAST.filter((id) => !seated.includes(id));
     const who = (Math.random() < 0.45 && free.length) ? pick(free) : Chars.randomSpec(S.seed++);
-    let n = clamp(1 + Math.floor(S.served / 3) - (Math.random() < 0.25 ? 1 : 0), 1, 3);
+    let n = clamp(1 + Math.floor((S.served + HEAT * 2) / 3) - (Math.random() < 0.25 ? 1 : 0), 1, 3);
     if (EV && EV.id === 'birthday') n = 1;                       // kids: one topping, and hurry
     if (EV && EV.id === 'datenight') n = Math.random() < 0.5 ? 2 : 3;
     let order = shuffled(OPEN).slice(0, n);
     if (SPECIAL && !(EV && EV.id === 'birthday') && Math.random() < 0.3) order = SPECIAL.slice();
-    let max = Math.max(13000, 23000 - S.served * 350) + order.length * 1500;
+    let max = Math.max(13000 - HEAT * 500, 23000 - HEAT * 1000 - S.served * 350) + order.length * 1500;
     if (EV && EV.id === 'datenight') max = Math.round(max * 1.4);
     S.seats[i] = { who, order, pat: max, max, state: 'in', t: 0, off: 48, mood: 'smile', claim: null, plate: null, special: !!SPECIAL && same(order, SPECIAL) };
     sfx('blip');
@@ -260,17 +267,18 @@
     const q = quality(o.d), n = c.order.length, frac = clamp(c.pat / c.max, 0, 1);
     const match = same(c.order, o.tops);
     let pay = 0, tip = 0, word, col = P.gold3;
-    if (!match) { pay = 3; word = 'WRONG PIE'; col = P.red4; c.mood = 'angry'; S.combo = 0; sfx('bad'); rosaSay('Read the ticket twice, top it once.', 'angry'); }
+    if (!match) { pay = PAYS.wrong; word = 'WRONG PIE'; col = P.red4; c.mood = 'angry'; S.combo = 0; sfx('bad'); rosaSay('Read the ticket twice, top it once.', 'angry'); }
     else if (q === 'perfect') {
-      S.combo++; S.perfect++; pay = 18 + 2 * n; tip = 1 + Math.round(1.5 * frac) + Math.min(2, Math.floor((S.combo - 1) / 2));
+      S.combo++; S.perfect++; pay = PAYS.perfect + PAYS.perTop * n; tip = PAYS.tipBase + Math.round(PAYS.tipPatience * frac) + Math.min(PAYS.tipComboMax, Math.floor((S.combo - 1) / 2));
       word = S.combo > 1 ? 'PERFECT X' + S.combo : 'PERFECT'; col = P.green3; c.mood = 'happy'; sfx('ding');
       if (S.combo === 1 || S.combo % 3 === 0) rosaSay(pick(['Bellissima!', 'Now THAT is a pie.', 'Golden. Just like Nonna made.']), 'happy');
     }
-    else if (q === 'ok') { pay = 12 + 2 * n; tip = Math.round(frac); word = 'GOOD'; c.mood = 'smile'; S.combo = 0; sfx('good'); }
-    else { pay = 6; word = q === 'burnt' ? 'BURNT' : 'RAW'; col = P.red4; c.mood = 'sad'; S.combo = 0; sfx('bad');
+    else if (q === 'ok') { pay = PAYS.ok + PAYS.perTop * n; tip = Math.round(PAYS.tipOk * frac); word = 'GOOD'; c.mood = 'smile'; S.combo = 0; sfx('good'); }
+    else { pay = PAYS.ruined; word = q === 'burnt' ? 'BURNT' : 'RAW'; col = P.red4; c.mood = 'sad'; S.combo = 0; sfx('bad');
       rosaSay(q === 'burnt' ? 'That is charcoal, kid. Watch the gauge.' : 'Still dough in the middle. Give it time.', 'sad'); }
     if (match) S.served++;
     // the Daily Special rings up double when it is at least good
+    if (inRush() && match && (q === 'perfect' || q === 'ok')) { pay = Math.round(pay * PAYS.rush); S.rushPies++; }
     if (c.special && match && (q === 'perfect' || q === 'ok')) { pay *= 2; S.specials++; word = 'SPECIAL! ' + word; col = P.gold4; }
     if (c.vip) {
       const pass = match && q === 'perfect';
@@ -302,7 +310,9 @@
     S.clock -= dt;
     if (S.clock <= 0) { end(); return; }
     S.spawn -= dt;
-    if (S.spawn <= 0) { spawn(); S.spawn = Math.max(2300, 4600 - (SHIFT_MS - S.clock) / 25) * (EV && EV.id === 'birthday' ? 0.62 : EV && EV.id === 'datenight' ? 1.2 : 1); }
+    const rush = inRush();
+    if (rush !== S.rush) { S.rush = rush; if (rush) { rosaSay('Late league just let out. HERE THEY COME!', 'wow'); M.float(st.W / 2, G.cy - 70, 'RUSH! PIES PAY MORE', P.gold4, 5); sfx('select'); S.spawn = Math.min(S.spawn, 300); } }
+    if (S.spawn <= 0) { spawn(); S.spawn = Math.max(2300 - HEAT * 110, 4600 - HEAT * 260 - (SHIFT_MS - S.clock) / 25) * (rush ? 0.55 : 1) * (EV && EV.id === 'birthday' ? 0.62 : EV && EV.id === 'datenight' ? 1.2 : 1); }
     if (S.vip === 'due' && S.clock < SHIFT_MS - 16000 && S.clock > 26000) spawnVip();
     for (let i = 0; i < SEATS; i++) {
       const c = S.seats[i]; if (!c) continue;
@@ -459,24 +469,25 @@
     const base = Math.round(S.sales * CUT), cut = Math.round(S.sales * CUT * mult);
     const rows = [['Served ' + S.served + ' pizzas, ' + S.perfect + ' perfect', 'Sales $' + S.sales], ['Your cut (' + Math.round(CUT * 100) + '%)', '$' + base]];
     if (S.specials) rows[0][0] += ', ' + S.specials + ' special' + (S.specials > 1 ? 's' : '');
-    if (mult > 1) rows.push(['Busy-night bonus', '+$' + (cut - base)]);
+    if (S.rushPies) rows[0][0] += ', ' + S.rushPies + ' in the rush';
+    if (mult > 1) rows.push(['Rank and busy-night bonus', '+$' + (cut - base)]);
     const tips = (L && L.perk('tips')) ? Math.round(S.tips * 1.5) : S.tips;
     rows.push([tips > S.tips ? "Tips (Nonna's tip jar)" : 'Tips', '$' + tips]);
     // tonight's event
     let extra = 0;
     if (EV && EV.pay > 1) { extra = Math.round((cut + tips) * (EV.pay - 1)); rows.push([EV.name, '+$' + extra]); }
     if (VIP && VIP.id === 'inspector') {
-      if (S.vip === 'pass') { extra += 15; rows.push(['Clean inspection', '+$15']); }
-      else if (S.vip === 'fail') { extra -= Math.min(10, cut + tips); rows.push(['Inspection fine', '-$' + Math.min(10, cut + tips)]); }
+      if (S.vip === 'pass') { extra += PAYS.inspectorPass; rows.push(['Clean inspection', '+$' + PAYS.inspectorPass]); }
+      else if (S.vip === 'fail') { extra -= Math.min(PAYS.inspectorFine, cut + tips); rows.push(['Inspection fine', '-$' + Math.min(PAYS.inspectorFine, cut + tips)]); }
       else rows.push(['Inspection', 'he never got his pie']);
     }
     if (VIP && VIP.id === 'critic') {
-      if (S.vip === 'pass') { extra += 12; rows.push(['Rave review', '+$12']); }
+      if (S.vip === 'pass') { extra += PAYS.criticRave; rows.push(['Rave review', '+$' + PAYS.criticRave]); }
       else rows.push(["June's review", S.vip === 'fail' ? 'lukewarm' : 'not tonight']);
     }
     const great = S.sales >= 200, ok = S.sales >= 100;
     const record = (pay) => { L.bump('pies', S.served); L.bump('perfect', S.perfect); L.maxStat('bestPizza', pay); if (VIP && VIP.id === 'critic' && S.vip === 'pass') L.bump('critic', 1); };
-    M.finish({ kind: 'pizza', from: 'rosa', who: 'rosa', whoName: 'Rosa', title: 'Shift over', pay: Math.max(0, cut + tips + extra), good: 35, rows, record,
+    M.finish({ kind: 'pizza', from: 'rosa', who: 'rosa', whoName: 'Rosa', title: 'Shift over', pay: Math.max(0, cut + tips + extra), good: PAYS.good, rows, record,
       mood: great ? 'happy' : ok ? 'smile' : 'neutral',
       quote: great ? 'You can work my counter any night, kid.' : ok ? 'Not bad. The register is happy.' : 'Slow night. It happens. Wash up.' });
   }
@@ -486,6 +497,7 @@
       () => UI.confirm('Clock out early?', 'You keep what you have earned so far. The shift still counts.', 'Clock out', 'Keep working', end));
     M.start({ canvas: document.getElementById('stage'), layout, update, draw, down, key, bars: ['#170f2b', '#262038'] });
     const notes = [];
+    if (JOB.name) notes.push(['star', 'Rank ' + JOB.rank + ': ' + JOB.name, (JOB.bonus ? 'Shift pay +' + JOB.bonus + '%. ' : '') + (HEAT ? 'Hungrier, pickier customers' + (RUSHES.length ? ', and ' + (RUSHES.length > 1 ? 'two rushes' : 'a rush') + ' when the late league lets out.' : '.') : 'Serve pizzas to rank up: harder rushes, better pay.')]);
     if (EV) notes.push([EV.icon, EV.name, EV.desc + (EV.pay > 1 ? ' Pay x' + EV.pay + '.' : '')]);
     if (SPECIAL) notes.push(['star', 'Daily Special: ' + NAME[SPECIAL[0]] + ' and ' + NAME[SPECIAL[1]], 'That pie rings up double.']);
     M.brief({ title: EV ? EV.name : 'Dinner rush', icon: 'pizza', who: 'rosa', from: 'rosa', notes,

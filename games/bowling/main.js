@@ -291,7 +291,7 @@
       withQuest('rosa', () => {
         const ev = L.event, on = ev && ev.kind === 'pizza';
         menu({ who: 'rosa', text: on ? ev.name + ' tonight. ' + ev.desc : 'Hey hey! Hungry, or looking for work?', mood: on ? 'wow' : 'happy' }, [
-          { label: 'Work a pizza shift', icon: 'pizza', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : (on ? ev.name : ''), run: () => go('pizza.html', 'rosa') },
+          { label: 'Work a pizza shift', icon: 'pizza', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : (on ? ev.name : L.job('pizza').name), run: () => go('pizza.html', 'rosa') },
           { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('rosa')) },
         ]);
       });
@@ -300,7 +300,7 @@
       withQuest('mac', () => {
         const ev = L.event, on = ev && ev.kind === 'repair';
         menu({ who: 'mac', text: on ? ev.name + '. ' + ev.desc : "Yo. Got a pile of busted machines if you're bored.", mood: on ? 'wow' : 'smile' }, [
-          { label: 'Work a repair shift', icon: 'wrench', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : (on ? ev.name : ''), run: () => go('arcade.html', 'mac') },
+          { label: 'Work a repair shift', icon: 'wrench', cls: '', disabled: L.shifts <= 0, note: L.shifts <= 0 ? (L.done ? 'season over' : 'no shifts left') : (on ? ev.name : L.job('repair').name), run: () => go('arcade.html', 'mac') },
           { label: 'Chat', icon: 'chat', run: () => UI.say(S.chat('mac')) },
         ]);
       });

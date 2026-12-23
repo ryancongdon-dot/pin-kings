@@ -57,6 +57,44 @@ const League = (() => {
     { name: 'Masters League', night: 'Sunday',    blurb: 'The best in the valley. Nobody leaves an open frame.' },
   ];
   const TOP = DIVS.length - 1;
+  // ---- TUNING: every dollar figure and every rank threshold for the two side jobs ----
+  // Change shift pay here and nowhere else. pizza.js and arcade.js read these.
+  const PAY = {
+    pizza: {
+      cut: 0.15,                  // your share of the till
+      perfect: 18, ok: 12,        // what a pie rings up, before toppings
+      perTop: 2,                  // ...plus this per topping
+      wrong: 3, ruined: 6,        // wrong pie; burnt or raw
+      tipBase: 1, tipPatience: 1.5, tipComboMax: 2,   // perfect-pie tip: base + up to tipPatience for speed + combo
+      tipOk: 1,                   // good-pie tip, at most
+      rush: 1.5,                  // pies ring up this much more during a rush
+      inspectorPass: 15, inspectorFine: 10, criticRave: 12,
+      good: 35,                   // a shift at or over this gets the fanfare
+    },
+    repair: {
+      base: 1, perFault: 1,       // a fixed cabinet pays base + perFault for each fault
+      speedMax: 1,                // bonus for a quick fix
+      comboMax: 2,                // bonus for a clean streak (1 per two clean cabinets)
+      good: 35,
+    },
+    rankBonus: 0.08,              // each rank above the first adds this much to that job's shift pay
+  };
+  // Ranks come from work actually done on the clock: pizzas served, cabinets fixed.
+  // A higher rank is a harder shift (see `heat` in pizza.js / arcade.js) that pays more.
+  const RANKS = {
+    pizza:  { unit: 'pizzas',   stat: 'pies', at: [0, 12, 30, 60, 100, 150, 220, 300],
+      names: ['Dishwasher', 'Prep Cook', 'Line Cook', 'Oven Hand', 'Pizzaiolo', 'Sous Chef', 'Head Chef', "Nonna's Heir"] },
+    repair: { unit: 'cabinets', stat: 'cabs', at: [0, 6, 15, 30, 50, 75, 110, 150],
+      names: ['Coin Sweeper', 'Fuse Runner', 'Bench Hand', 'Technician', 'Board Doctor', 'Arcade Wizard', 'Shop Foreman', 'The Machine Whisperer'] },
+  };
+  function job(kind) {
+    const R = RANKS[kind], xp = (load().stats[R.stat] || 0);
+    let i = 0; while (i + 1 < R.at.length && xp >= R.at[i + 1]) i++;
+    const next = i + 1 < R.at.length ? R.at[i + 1] : null;
+    return { kind, rank: i + 1, max: R.at.length, name: R.names[i], nextName: next == null ? '' : R.names[i + 1], xp, from: R.at[i], next, unit: R.unit,
+      heat: i, bonus: Math.round(i * PAY.rankBonus * 100) };
+  }
+  const rankMult = (kind) => 1 + job(kind).heat * PAY.rankBonus;
   const SHIFTS_PER_WEEK = 2;
   const FRIEND_AT = 3;           // shifts worked before Rosa / Mac share their trick
   const NOTE_TOTAL = 1500;       // what Gus owes the bank
@@ -391,8 +429,8 @@ const League = (() => {
   function buzz() { return Object.keys(load().upgrades).length + (perk('fame') ? 1 : 0); }
   function winPay() { return 80 + (load().div || 0) * 25 + (hasUpgrade('wax') ? 20 : 0) + (hasUpgrade('disco') ? 30 : 0) + (hasUpgrade('setters') ? 40 : 0) + (perk('towel') ? 10 : 0); }
   function friend(kind) { return (load().jobs[kind] || 0) >= FRIEND_AT; }
-  function pizzaMult() { return 1 + (hasUpgrade('jukebox') ? 0.4 : 0) + (hasUpgrade('oven') ? 0.3 : 0) + (friend('pizza') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
-  function repairMult() { return 1 + (hasUpgrade('cabinets') ? 0.25 : 0) + (hasUpgrade('prizes') ? 0.3 : 0) + (friend('repair') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
+  function pizzaMult() { return rankMult('pizza') + (hasUpgrade('jukebox') ? 0.4 : 0) + (hasUpgrade('oven') ? 0.3 : 0) + (friend('pizza') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
+  function repairMult() { return rankMult('repair') + (hasUpgrade('cabinets') ? 0.25 : 0) + (hasUpgrade('prizes') ? 0.3 : 0) + (friend('repair') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
   // call when a side job ends; returns false when you were off the clock
   function useShift(kind) {
     const s = load();
@@ -622,6 +660,7 @@ const League = (() => {
     ballCatalog, owned, isOwned, equippedId, equippedBall, buyBall, equipBall, ballPrice, loyal,
     upgradeCatalog: () => UPGRADES.slice(), hasUpgrade, buyUpgrade, buzz, winPay, friend, pizzaMult, repairMult, useShift, skipShift,
     spend, bump, maxStat, perk, setPerk, hasItem, addItem, itemsOf, questStep, setQuest, qs, giveBall, toppings, recordPractice,
+    PAY, job,
     drill, drillTiers, drillStars, drillPrizes, drillRacks, recordDrill, nextDrill, steady,
     payNote, eventFor, betInfo, bossTarget, bossReady, openBoss, beginChallenge, recordChallenge, OIL, EVENTS,
     get event() { return currentEvent(); },
