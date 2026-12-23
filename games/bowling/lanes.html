@@ -58,6 +58,16 @@
     <button id="btn-throw" class="px-btn big throw">Throw</button>
   </div>
 
+  <!-- the flick throw: the whole lane is the touch pad; after a throw, what the game read from it -->
+  <div id="flick-pad" class="flick-pad hidden"></div>
+  <div id="flick-read" class="px-chip flick-read hidden"></div>
+  <!-- Sal talks you through the warm-up throws -->
+  <div id="coach" class="px-panel dark coach hidden">
+    <canvas id="coach-face" class="face" width="48" height="48"></canvas>
+    <div id="coach-text" class="coach-text"></div>
+    <div class="coach-btns"><button id="coach-next" class="px-btn small teal">Next</button><button id="coach-skip" class="px-btn small ghost">End warm-up</button></div>
+  </div>
+
   <div id="toast" class="callout hidden"></div>
 
   <!-- pre-match card -->
@@ -73,6 +83,7 @@
         <div id="title-league" class="pre-line"></div>
         <div id="pre-ball" class="pre-ball"></div>
         <div id="pre-cond" class="pre-cond"></div>
+        <div class="res-line pre-throw"><span>Throw</span><button id="btn-howto" class="px-btn small ghost">Warm up with Sal</button><button id="btn-mode" class="px-btn small teal">Flick</button></div>
       </div>
       <div class="px-win-foot">
         <button id="btn-play" class="px-btn big">Bowl</button>

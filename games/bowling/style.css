@@ -109,3 +109,23 @@
 /* Sal's clinic: the star row on a drill's result card */
 .drill-stars { display: flex; justify-content: center; gap: calc(var(--u) * 4); margin: calc(var(--u) * 3) 0 calc(var(--u) * 4); }
 .drill-stars .off { opacity: .22; filter: grayscale(1); }
+
+/* ---------- the flick throw ---------- */
+/* the pad covers the lane below the score panels; the top bar and its buttons stay above it */
+.flick-pad { position: fixed; z-index: 5; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+body.flick .hint { pointer-events: none; bottom: calc(var(--u) * 10 + var(--sab)); }
+.flick-read { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 28 + var(--sab)); height: calc(var(--u) * 14); gap: calc(var(--u) * 7); background: rgba(28, 20, 50, .9); color: var(--sand); pointer-events: none; white-space: nowrap; }
+.flick-read b { color: var(--gold); }
+.flick-read .ok { color: var(--teal); font-weight: 700; }
+.flick-read .mid { color: var(--gold); font-weight: 700; }
+.flick-read .bad { color: var(--pink); font-weight: 700; }
+.coach { position: fixed; z-index: 8; left: 50%; transform: translateX(-50%); top: calc(var(--u) * 64 + var(--sat));
+  width: min(calc(var(--u) * 250), calc(100vw - var(--u) * 14 - var(--sal) - var(--sar)));
+  display: flex; align-items: center; gap: calc(var(--u) * 5); padding: calc(var(--u) * 4) calc(var(--u) * 5); }
+.coach-text { flex: 1; color: var(--cream); min-width: 0; }
+.pre-throw { align-items: center; margin-top: calc(var(--u) * 5); }
+.pre-throw span { flex: 1; text-align: left; }
+@media (max-aspect-ratio: 1/1) {
+  .coach { top: calc(var(--u) * 150 + var(--sat)); }
+}
+.coach-btns { display: flex; flex-direction: column; gap: calc(var(--u) * 3); flex: none; }
