@@ -39,9 +39,13 @@
     slop: 20,                   // px the thumb moves up or down before a sideways drag becomes a throw
     pullPx: 0.25,               // pulling back this share of the screen's height draws the ball back one metre
     minLen: 40,                 // px: anything shorter is a tap, not a throw
-    speedMin: 0.25, speedMax: 2.0,  // px per ms of the flick's fastest 60 ms -> POWER 0..1
+    // POWER is how fast you flick times how long the stroke is, so a short jab is a soft
+    // ball however quick it was, and a full throw takes a real pull back.
+    speedMin: 0.5, speedMax: 4.5,   // px per ms of the flick's fastest 60 ms -> speed share 0..1
+    lenFull: 0.36, lenFloor: 0.3,   // a stroke this share of the screen's height is a full one; the shortest still gets `floor`
     reach: 0.9,                 // metres off line at the pins per unit tan(flick angle): 10 degrees is about 16 cm
-    hookDead: 0.10, hookFull: 0.7,  // radians the stroke turns: under `dead` is straight, `full` is all the hook there is
+    hookDead: 0.22, hookFull: 1.5,  // radians the stroke turns: under `dead` is straight, `full` is all the hook there is
+    hookEase: 1.5,              // above 1, a slight curl is a slight hook and the big hooks need a real one
     shakeFree: 0.008, shakeFull: 0.038,   // sideways wobble of the stroke, as a share of its length
     shakeDrift: 2.0,            // a fully shaky flick drifts this much further (x1 + this)
     late: { power: 0.45, loose: 2 },      // the ball a drill's shot clock throws for you
@@ -467,7 +471,11 @@
       }
     } else if (FL.mode === 'pull') {
       if (y >= FL.pts[0].y) FL.pts = [p];                  // still going back: the throw starts from the lowest point
-      else { FL.pts.push(p); if (FL.pts[0].y - y > 10) { FL.mode = 'flick'; FL.topY = y; } }
+      else {
+        // a thumb that paused at the bottom: the stroke's clock starts when it moves again
+        if (FL.pts.length === 1 && p.t - FL.pts[0].t > 40) FL.pts[0].t = p.t - 16;
+        FL.pts.push(p); if (FL.pts[0].y - y > 10) { FL.mode = 'flick'; FL.topY = y; }
+      }
     } else if (FL.mode === 'flick') {
       FL.pts.push(p);
       if (y < FL.topY) FL.topY = y;
@@ -498,11 +506,13 @@
     for (let i = 0, j = 1; i < pts.length - 1; i++) {
       while (j < pts.length - 1 && pts[j].t - pts[i].t < 60) j++;
       const dt = pts[j].t - pts[i].t;
-      if (dt >= 30) v = Math.max(v, Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) / dt);
+      if (dt >= 20) v = Math.max(v, Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) / dt);
     }
     if (!v) v = len / Math.max(16, b.t - a.t);
-    if (v < FLICK.speedMin * 0.7) return null;
-    const power = clamp((v - FLICK.speedMin) / (FLICK.speedMax - FLICK.speedMin), 0, 1);
+    if (v < 0.18) return null;
+    const speedF = clamp((v - FLICK.speedMin) / (FLICK.speedMax - FLICK.speedMin), 0, 1);
+    const lenF = clamp((len - FLICK.minLen) / (FLICK.lenFull * window.innerHeight - FLICK.minLen), 0, 1);
+    const power = clamp(speedF * (FLICK.lenFloor + (1 - FLICK.lenFloor) * lenF), 0, 1);
     // DIRECTION: the line from where the stroke began to where the thumb let go
     const ang = clamp(Math.atan2(dx, dy), -0.9, 0.9);
     // every point as (distance along that line, distance off it to the right)
@@ -514,7 +524,7 @@
     let turn = 0;
     if (pts.length >= 4 && mid[0] > len * 0.2 && mid[0] < len * 0.8) turn = Math.atan2(-mid[1], len - mid[0]) - Math.atan2(mid[1], mid[0]);
     // a stroke that curls left at the end sends the ball out right and hooks it back left
-    const curve = -Math.sign(turn) * clamp((Math.abs(turn) - FLICK.hookDead) / (FLICK.hookFull - FLICK.hookDead), 0, 1);
+    const curve = -Math.sign(turn) * Math.pow(clamp((Math.abs(turn) - FLICK.hookDead) / (FLICK.hookFull - FLICK.hookDead), 0, 1), FLICK.hookEase);
     // SHAKE: what is left of the stroke once a smooth bend is taken out of it
     let shake = 0;
     if (pts.length >= 6) {
