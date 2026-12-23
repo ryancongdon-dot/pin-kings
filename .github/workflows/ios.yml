@@ -2,6 +2,7 @@
 #
 #   build-check : compiles the app for the iOS simulator, unsigned. Runs whenever the
 #                 wrapper or the game changes. Proves the Xcode project builds.
+#                 Runs on macOS 26 because Apple only accepts uploads built with Xcode 26.
 #   testflight  : signs the app and uploads it to TestFlight. Runs only when you push
 #                 a tag that starts with "ios-" (for example ios-1.0.0) or start it by
 #                 hand, and only works once the Apple secrets below are set.
@@ -33,7 +34,10 @@ concurrency:
 jobs:
   build-check:
     name: Build for the simulator
-    runs-on: macos-15
+    # skipped for an upload: the archive below compiles the same code, and waiting
+    # for a second Mac only slows a release down
+    if: ${{ !(startsWith(github.ref, 'refs/tags/ios-') || inputs.upload) }}
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -69,9 +73,8 @@ jobs:
 
   testflight:
     name: Sign and upload to TestFlight
-    needs: build-check
     if: startsWith(github.ref, 'refs/tags/ios-') || inputs.upload
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -95,6 +98,8 @@ jobs:
       - name: Bundle the game into the app
         working-directory: pinkings-ios
         run: npm run sync
+      - name: Xcode version
+        run: xcodebuild -version
       - name: Write the App Store Connect key
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
