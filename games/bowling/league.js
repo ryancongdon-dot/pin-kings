@@ -46,6 +46,17 @@ const League = (() => {
     { id: 'setters',  name: 'Pinsetter Overhaul',   price: 1500, icon: 'star',   desc: 'New belts and motors behind all eight lanes.',              perk: 'League wins pay $40 more.' },
     { id: 'sponsor',  name: 'League Sponsorship',   price: 2500, icon: 'bolt',   desc: 'A banner over the lanes and a real prize fund.',            perk: 'Side bets pay 50% more and the title purse doubles.' },
   ];
+  // The career: the same regulars bowl tougher nights. Win a title to move up a
+  // league, finish in the bottom two to drop back. Scores, win pay and the title
+  // purse all climb with the league.
+  const DIVS = [
+    { name: 'Rookie League',  night: 'Tuesday',   blurb: 'Where everybody starts.' },
+    { name: 'Classic League', night: 'Wednesday', blurb: 'The regulars bring their own shoes.' },
+    { name: 'Scratch League', night: 'Friday',    blurb: 'No handicaps. Averages in the 180s.' },
+    { name: 'Money League',   night: 'Saturday',  blurb: 'Every captain here has a 250 on the wall.' },
+    { name: 'Masters League', night: 'Sunday',    blurb: 'The best in the valley. Nobody leaves an open frame.' },
+  ];
+  const TOP = DIVS.length - 1;
   const SHIFTS_PER_WEEK = 2;
   const FRIEND_AT = 3;           // shifts worked before Rosa / Mac share their trick
   const NOTE_TOTAL = 1500;       // what Gus owes the bank
@@ -123,6 +134,8 @@ const League = (() => {
       h2h: {},                                       // team -> [wins, losses] against you, all time
       boss: { wins: 0, open: false, last: '' },      // Vale's pro: challenge state
       challenge: null,                               // a locked-in challenge match
+      div: 0,                                        // which league you bowl in (index into DIVS)
+      moved: '',                                     // 'up' / 'down' after the last season, for the hub to announce
       drills: {},                                    // Sal's clinic: drill id -> [stars, best count]
     };
   }
@@ -145,6 +158,7 @@ const League = (() => {
     if (!s.boss) s.boss = { wins: 0, open: false, last: '' };
     if (s.challenge === undefined) s.challenge = null;
     if (!s.drills) s.drills = {};
+    if (s.div == null) { s.div = Math.min(TOP, s.titles || 0); s.moved = ''; }   // old saves: one league up per title won
     return s;
   }
 
@@ -162,6 +176,12 @@ const League = (() => {
     const old = load(), s = fresh();
     for (const k of KEEP) s[k] = old[k];
     s.season = (old.season || 1) + (old.done ? 1 : 0);
+    s.div = old.div || 0;
+    if (old.done) {                                  // champions go up, the bottom two go down
+      const r = rank();
+      if (r === 1 && s.div < TOP) { s.div++; s.moved = 'up'; }
+      else if (r >= 6 && s.div > 0) { s.div--; s.moved = 'down'; }
+    }
     save = s; persist(); return save;
   }
   function resetAll() { save = fresh(); persist(); return save; }
@@ -175,7 +195,7 @@ const League = (() => {
   function currentOpp() { const s = load(); return s.done ? null : s.schedule[s.week - 1]; }
   function oppTarget(week) {
     const avg = lerp(125, 165, (week - 1) / Math.max(1, WEEKS - 1));   // tougher later
-    const vet = Math.min(4, (load().season || 1) - 1) * 12;            // ...and every season
+    const vet = (load().div || 0) * 13;                                // ...and in every league up
     return clamp(Math.round(avg + vet + ri(-22, 22)), 90, 255);
   }
 
@@ -221,7 +241,7 @@ const League = (() => {
   function simOpponentGame(week, fixed) {
     const target = fixed || oppTarget(week);
     const skill = fixed ? clamp((fixed - 110) / 90, 0.2, 1.9)
-      : clamp((week - 1) / Math.max(1, WEEKS - 1) + Math.min(4, (load().season || 1) - 1) * 0.12, 0, 1.6);
+      : clamp((week - 1) / Math.max(1, WEEKS - 1) + (load().div || 0) * 0.13, 0, 1.6);
     let best = null, bestD = 1e9;
     for (let i = 0; i < (fixed ? 60 : 18); i++) {
       const frames = simFrames(skill);
@@ -334,7 +354,7 @@ const League = (() => {
     }
     s.results.push({ week: n.week, you: playerScore, opp: n.opp, oppScore: n.oppScore, win });
     const ev = EVENTS[eventFor(s.season, n.week)];
-    let pay = win ? winPay() : 35;       // bowling is the main income
+    let pay = win ? winPay() : 35 + s.div * 10;       // bowling is the main income
     let evPay = 0;
     if (win && ev && ev.kind === 'bowl') { evPay = ev.mult ? Math.round(pay * (ev.mult - 1)) : (ev.bonus || 0); }
     // side bets pay whether or not you win the night
@@ -350,7 +370,7 @@ const League = (() => {
     s.week++;
     s.shifts = SHIFTS_PER_WEEK;          // a new week, two fresh shifts
     let purse = 0;
-    if (s.week > WEEKS) { s.done = true; if (rank() === 1) { s.titles++; purse = titlePurse(); } }
+    if (s.week > WEEKS) { s.done = true; if (rank() === 1) { s.titles++; purse = titlePurse(); if (s.div === TOP && s.items.indexOf('trophy:masters') < 0) s.items.push('trophy:masters'); } }
     earn(pay + evPay + betPay + purse);
     persist();
     return { win, you: playerScore, oppScore: n.oppScore, opp: n.opp, done: s.done, rank: rank(), money: s.money,
@@ -367,9 +387,9 @@ const League = (() => {
     return { ok: true };
   }
   const betPayOf = (b) => Math.round(b.pay * (hasUpgrade('sponsor') ? 1.5 : 1));
-  const titlePurse = () => TITLE_PURSE * (hasUpgrade('sponsor') ? 2 : 1);
+  const titlePurse = () => TITLE_PURSE * (1 + (load().div || 0)) * (hasUpgrade('sponsor') ? 2 : 1);
   function buzz() { return Object.keys(load().upgrades).length + (perk('fame') ? 1 : 0); }
-  function winPay() { return 80 + (hasUpgrade('wax') ? 20 : 0) + (hasUpgrade('disco') ? 30 : 0) + (hasUpgrade('setters') ? 40 : 0) + (perk('towel') ? 10 : 0); }
+  function winPay() { return 80 + (load().div || 0) * 25 + (hasUpgrade('wax') ? 20 : 0) + (hasUpgrade('disco') ? 30 : 0) + (hasUpgrade('setters') ? 40 : 0) + (perk('towel') ? 10 : 0); }
   function friend(kind) { return (load().jobs[kind] || 0) >= FRIEND_AT; }
   function pizzaMult() { return 1 + (hasUpgrade('jukebox') ? 0.4 : 0) + (hasUpgrade('oven') ? 0.3 : 0) + (friend('pizza') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
   function repairMult() { return 1 + (hasUpgrade('cabinets') ? 0.25 : 0) + (hasUpgrade('prizes') ? 0.3 : 0) + (friend('repair') ? 0.3 : 0) + (perk('fame') ? 0.1 : 0); }
@@ -620,6 +640,13 @@ const League = (() => {
     get shiftsPerWeek() { return SHIFTS_PER_WEEK; },
     get slot() { const s = load(); return s.done ? 2 : Math.max(0, Math.min(2, SHIFTS_PER_WEEK - s.shifts)); },
     get season() { return load().season; },
+    get div() { return load().div || 0; },
+    get divName() { return DIVS[load().div || 0].name; },
+    get divs() { return DIVS.map((d, i) => Object.assign({ n: i, here: i === (load().div || 0) }, d)); },
+    // 'up' or 'down' once, right after a season that moved you
+    takeMoved() { const s = load(), m = s.moved; if (m) { s.moved = ''; persist(); } return m || ''; },
+    // where a finish of `r` sends you next season
+    nextDiv(r) { const d = load().div || 0; return r === 1 && d < TOP ? d + 1 : r >= 6 && d > 0 ? d - 1 : d; },
     get titles() { return load().titles; },
     get wins() { return load().wins; },
     get jobs() { return Object.assign({}, load().jobs); },

@@ -535,27 +535,32 @@
       n.goals.forEach((g) => { const b = L.betInfo(g); weeks += line(b.text, '+$' + b.pay); });
     }
     const btns = L.done ? [{ label: 'Start season ' + (L.season + 1), icon: 'trophy', onClick: newSeason }] : [];
-    UI.win({ title: 'Strike Valley League', icon: 'trophy', size: 'wide', buttons: btns, body:
+    const ladder = L.divs.map((d) => '<div class="res' + (d.here ? ' here' : '') + '"><span class="grow" style="flex:1">' + d.name + (d.here ? '' : ' <span class="px-dim">' + d.night + 's</span>') + '</span><span class="' + (d.here ? 'px-gold' : 'px-dim') + '">' + (d.here ? 'YOU ARE HERE' : d.n < L.div ? 'cleared' : 'win a title') + '</span></div>').reverse().join('');
+    UI.win({ title: L.divName, icon: 'trophy', size: 'wide', buttons: btns, body:
       '<div class="two"><div><div class="sect">STANDINGS - SEASON ' + L.season + '</div><table class="px-table"><tr><th>#</th><th>TEAM</th><th class="n">W-L</th><th class="n">PINS</th></tr>' + rows + '</table></div>' +
       '<div><div class="sect">YOUR SEASON</div>' + weeks +
       '<div class="res"><span class="grow" style="flex:1">Best game</span><span class="px-gold">' + (L.best || '-') + '</span></div>' +
-      '<div class="res"><span class="grow" style="flex:1">Titles</span><span class="px-gold">' + L.titles + '</span></div></div></div>' });
+      '<div class="res"><span class="grow" style="flex:1">Titles</span><span class="px-gold">' + L.titles + '</span></div>' +
+      '<div class="sect j-gap">THE LADDER</div>' + ladder + '<p class="px-dim">Win the title to move up. Finish in the bottom two and you drop back. A win here pays $' + L.winPay() + '.</p></div></div>' });
   }
 
   function seasonOver() {
     const champ = L.rank() === 1, me = L.standings().find((t) => t.name === L.player);
+    const nd = L.nextDiv(L.rank()), nn = L.divs[nd].name;
+    const fate = nd > L.div ? 'You are moving up to the ' + nn + '. Tougher bowlers, bigger money.' : nd < L.div ? 'Bottom two. You drop back to the ' + nn + ' next season.' : champ ? 'You stay on top of the ' + nn + '. Defend it.' : 'You stay in the ' + nn + '. Win the title to move up.';
     sfx(champ ? 'fanfare' : 'lose');
     UI.win({ title: 'Season ' + L.season + ' complete', icon: 'trophy', size: 'narrow', closable: true, body:
       '<div class="big-line">' + (champ ? 'LEAGUE<br>CHAMPIONS!' : 'FINISHED #' + L.rank()) + '</div>' +
       '<div class="res"><span style="flex:1">Record</span><span class="px-gold">' + me.w + '-' + me.l + '</span></div>' +
       '<div class="res"><span style="flex:1">Best game</span><span class="px-gold">' + (L.best || '-') + '</span></div>' +
       '<div class="res"><span style="flex:1">Cash</span><span class="px-gold">$' + L.money + '</span></div>' +
-      '<p class="center px-dim">' + (champ ? 'The cup is on the shelf, and the $' + L.titlePurse + ' league purse is yours.' : 'Your cash, balls and renovations carry over.') + '<br>Next season the league gets tougher.</p>',
+      '<p class="center px-dim">' + (champ ? 'The cup is on the shelf, and the $' + L.titlePurse + ' league purse is yours.' : 'Your cash, balls and renovations carry over.') + '<br>' + fate + '</p>',
       buttons: [{ label: 'Start season ' + (L.season + 1), icon: 'trophy', onClick: newSeason }, { label: 'Stay a while', cls: 'ghost' }] });
   }
   function newSeason() {
     L.startSeason(); S.newSeason(); sfx('good');
-    refresh('Season ' + L.season + ', week 1. Here we go.');
+    const mv = L.takeMoved();
+    refresh(mv === 'up' ? 'Promoted! Welcome to the ' + L.divName + '. A win here pays $' + L.winPay() + '.' : mv === 'down' ? 'Back in the ' + L.divName + '. Win it and go straight back up.' : 'Season ' + L.season + ' of the ' + L.divName + ', week 1. Here we go.');
     storyBeat();
   }
 

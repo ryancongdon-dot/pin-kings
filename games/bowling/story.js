@@ -35,7 +35,7 @@ const Story = (() => {
   ];
   const NEW_SEASON = [
     line('gus', "New season. They know your name now. Means they'll be gunning for you.", 'smile'),
-    line('gus', "Everybody's been practicing. Don't expect the scores you saw last year."),
+    line('gus', "Win the title and they move you up a night. Tougher bowlers, better money. Finish at the bottom and you go back down."),
   ];
 
   const CHAPTERS = [

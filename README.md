@@ -42,7 +42,8 @@ week you get two free shifts and then league night:
   renovations that pay you back, five of which visibly change the alley, and to the
   bank note.
 - **Seasons** are six weeks. Cash, balls and renovations carry over, and the league
-  gets tougher each season. The game keeps going after the story ends.
+  has five tiers, from the Rookie League to the Sunday Masters: win a title to move up
+  to tougher bowlers and bigger money, finish in the bottom two to drop back.
 
 Play it at the GitHub Pages link for this repository (the root page opens the game).
 It works on desktop (keyboard and mouse) and on phones (touch; landscape is best),
