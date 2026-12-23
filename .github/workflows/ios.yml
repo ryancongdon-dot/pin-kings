@@ -6,6 +6,9 @@
 #   testflight  : signs the app and uploads it to TestFlight. Runs only when you push
 #                 a tag that starts with "ios-" (for example ios-1.0.0) or start it by
 #                 hand, and only works once the Apple secrets below are set.
+#                 Before it uploads, it signs a copy and checks that the Game Center
+#                 entitlement is in it. Start it by hand with "sign_check" ticked to
+#                 do only that check, with no upload.
 #
 # Secrets needed for the testflight job (Settings > Secrets and variables > Actions):
 #   APPLE_TEAM_ID   your 10-character Apple Developer Team ID
@@ -26,6 +29,10 @@ on:
         description: 'Sign and upload to TestFlight'
         type: boolean
         default: false
+      sign_check:
+        description: 'Sign and check the app, without uploading'
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -36,7 +43,7 @@ jobs:
     name: Build for the simulator
     # skipped for an upload: the archive below compiles the same code, and waiting
     # for a second Mac only slows a release down
-    if: ${{ !(startsWith(github.ref, 'refs/tags/ios-') || inputs.upload) }}
+    if: ${{ !(startsWith(github.ref, 'refs/tags/ios-') || inputs.upload || inputs.sign_check) }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -73,7 +80,7 @@ jobs:
 
   testflight:
     name: Sign and upload to TestFlight
-    if: startsWith(github.ref, 'refs/tags/ios-') || inputs.upload
+    if: startsWith(github.ref, 'refs/tags/ios-') || inputs.upload || inputs.sign_check
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -116,7 +123,44 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             -quiet archive
+      # An unsigned archive carries no entitlements, and the export step copies the
+      # app's entitlements from the archive. Without this step the uploaded app
+      # would have no Game Center entitlement and Game Center would refuse it.
+      # So the archive gets a local (ad hoc) signature that holds the entitlements;
+      # the export replaces that signature with the real App Store one.
+      - name: Put the entitlements into the archive
+        run: |
+          APP="$RUNNER_TEMP/PinKings.xcarchive/Products/Applications/App.app"
+          ENT="$RUNNER_TEMP/archive.entitlements"
+          cp pinkings-ios/ios/App/App/App.entitlements "$ENT"
+          /usr/libexec/PlistBuddy -c "Add :application-identifier string $APPLE_TEAM_ID.$IOS_BUNDLE_ID" "$ENT"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $APPLE_TEAM_ID" "$ENT"
+          /usr/libexec/PlistBuddy -c "Add :get-task-allow bool false" "$ENT"
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+          fi
+          codesign --force --sign - --entitlements "$ENT" "$APP"
+          codesign -d --entitlements - "$APP"
+      - name: Sign a copy and check its entitlements
+        working-directory: pinkings-ios
+        run: |
+          sed -e "s/__TEAM__/$APPLE_TEAM_ID/" -e 's|<string>upload</string>|<string>export</string>|' ExportOptions.plist > "$RUNNER_TEMP/ExportCheck.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/PinKings.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportCheck.plist" -exportPath "$RUNNER_TEMP/check" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          cd "$RUNNER_TEMP/check"
+          unzip -q -o ./*.ipa
+          codesign -d --entitlements - --xml Payload/App.app > signed.entitlements
+          plutil -p signed.entitlements
+          if [ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.game-center' signed.entitlements 2>/dev/null)" != "true" ]; then
+            echo "::error::The signed app has no Game Center entitlement, so Game Center would not work. Nothing was uploaded."
+            exit 1
+          fi
+          echo "The signed app has the Game Center entitlement."
       - name: Sign and upload to App Store Connect
+        if: startsWith(github.ref, 'refs/tags/ios-') || inputs.upload
         working-directory: pinkings-ios
         run: |
           sed "s/__TEAM__/$APPLE_TEAM_ID/" ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
