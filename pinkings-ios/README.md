@@ -16,7 +16,7 @@ You do not need a Mac. GitHub builds the app on one of its Macs
   - **Build for the simulator**: compiles the app, unsigned. It runs when this
     folder changes.
   - **Sign and upload to TestFlight**: runs when you push a tag that starts with
-    `ios-`. It needs the Apple secrets below.
+    `ios-`, or when you press Run workflow on the Actions tab and tick the upload box. It needs the Apple secrets below.
 - Seven App Store screenshots in `store/`, sized for the 6.9-inch iPhone
   (2868 x 1320).
 
@@ -68,9 +68,9 @@ Apple ties an app to a person or company, so these steps need your account.
 
 - **Verified:** the web bundle script, `cap sync`, and the unsigned simulator
   build on a GitHub Mac. Check the latest "iOS app" run in the Actions tab.
-- **Not verified:** the signing and upload job. It cannot run without your Apple
-  account, so expect that the first run may need a small fix. Send the error text
-  from the Actions log and it can be sorted out.
+- **Verified:** the signing and upload job. Its first build reached App Store
+  Connect on 23 December 2026. It runs on macOS 26 with Xcode 26, which Apple
+  requires for uploads.
 - **Not verified:** how the game feels on a real iPhone. It was tested in a
   desktop browser at phone sizes with touch input. Sound, performance of the 3D
   lane, and the notch area need a look on the device through TestFlight.
