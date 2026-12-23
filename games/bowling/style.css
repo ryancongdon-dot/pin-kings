@@ -128,3 +128,4 @@ body.flick .hint { pointer-events: none; bottom: calc(var(--u) * 10 + var(--sab)
 @media (max-aspect-ratio: 1/1) {
   .coach { top: calc(var(--u) * 150 + var(--sat)); }
 }
+.coach-btns { display: flex; flex-direction: column; gap: calc(var(--u) * 3); flex: none; }

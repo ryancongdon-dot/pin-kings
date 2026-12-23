@@ -53,6 +53,7 @@ const Scene = (() => {
     bulge: 0.62,                     // max lateral arc (m) per unit CURVE at full SPIN
     spinBase: 0.30,                  // arc present at SPIN 0 (fraction of bulge)
     humpSkew: 1.18,                  // >1 pushes the arc's apex slightly down-lane
+    flickHook: 0.8, breakPow: 2.6,   // a flicked hook: share of `bulge` it finishes off line, and how late it breaks
     fwdDecay: 0.02,                  // mild forward slow-down per second (keep carry)
     steerStopZ: 0.7,                 // stop steering this far before the head pin
     spinViz: 9,                      // visual ball spin (rad/s) from curve+spin
@@ -568,6 +569,10 @@ const Scene = (() => {
     const mag = Math.abs(curve), dir = Math.sign(curve);
     const endX = toX != null ? toX : aimX * (1 - mag);   // more curve -> ends nearer middle
     const bulge = mag * SHOT.bulge * hookScale * (SHOT.spinBase + (1 - SHOT.spinBase) * spin);
+    // A flicked ball runs out along the line it was sent on and breaks late, the way
+    // the thumb curled: it finishes `bulge` to that side. (The slider throw swings out
+    // and comes back to its line instead.)
+    if (toX != null) return lerp(aimX, endX, p) + dir * bulge * SHOT.flickHook * Math.pow(clamp(p, 0, 1), SHOT.breakPow);
     const hump = Math.sin(Math.PI * Math.pow(clamp(p, 0, 1), SHOT.humpSkew));
     return lerp(aimX, endX, p) + dir * bulge * hump;
   }

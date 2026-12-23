@@ -523,8 +523,8 @@
     for (const q of sd) if (Math.abs(q[0] - len / 2) < Math.abs(mid[0] - len / 2)) mid = q;
     let turn = 0;
     if (pts.length >= 4 && mid[0] > len * 0.2 && mid[0] < len * 0.8) turn = Math.atan2(-mid[1], len - mid[0]) - Math.atan2(mid[1], mid[0]);
-    // a stroke that curls left at the end sends the ball out right and hooks it back left
-    const curve = -Math.sign(turn) * Math.pow(clamp((Math.abs(turn) - FLICK.hookDead) / (FLICK.hookFull - FLICK.hookDead), 0, 1), FLICK.hookEase);
+    // the ball breaks the way the thumb curled: a stroke that ends turning left hooks left
+    const curve = Math.sign(turn) * Math.pow(clamp((Math.abs(turn) - FLICK.hookDead) / (FLICK.hookFull - FLICK.hookDead), 0, 1), FLICK.hookEase);
     // SHAKE: what is left of the stroke once a smooth bend is taken out of it
     let shake = 0;
     if (pts.length >= 6) {
@@ -536,8 +536,10 @@
       for (const q of sd) { const r = q[1] - k * q[0] * (len - q[0]); sum += r * r; }
       shake = clamp((Math.sqrt(sum / sd.length) / len - FLICK.shakeFree) / (FLICK.shakeFull - FLICK.shakeFree), 0, 1);
     }
+    // a hooked ball starts out the way the stroke began; the curl is the hook, not the aim
+    const out = clamp(ang + Math.abs(curve) * Math.atan2(mid[1], Math.max(1, mid[0])), -0.9, 0.9);
     return { power, curve, spin: 0.4 + 0.6 * Math.abs(curve), ang, shake,
-      endX: aimToWorld(G.aim) + FLICK.reach * Math.tan(ang), loose: 1 + FLICK.shakeDrift * shake };
+      endX: aimToWorld(G.aim) + FLICK.reach * Math.tan(out), loose: 1 + FLICK.shakeDrift * shake };
   }
   // a drill that forces the hook or the power still does, however you flicked
   function flickLimits(shot) {
@@ -551,7 +553,7 @@
     flickLimits(shot);
     TUT.last = shot;
     const c = Math.round(Math.abs(shot.curve) * 100);
-    el.read.innerHTML = '<span>Power <b>' + Math.round(shot.power * 100) + '</b></span><span>' + (c ? 'Hook ' + (shot.curve > 0 ? 'left' : 'right') + ' <b>' + c + '</b>' : 'Straight') +
+    el.read.innerHTML = '<span>Power <b>' + Math.round(shot.power * 100) + '</b></span><span>' + (c ? 'Hook ' + (shot.curve > 0 ? 'right' : 'left') + ' <b>' + c + '</b>' : 'Straight') +
       '</span><span class="' + (shot.shake < 0.2 ? 'ok' : shot.shake < 0.6 ? 'mid' : 'bad') + '">' + (shot.shake < 0.2 ? 'Smooth' : shot.shake < 0.6 ? 'A bit shaky' : 'Shaky') + '</span>';
     el.read.classList.remove('hidden');
     clearTimeout(readT); readT = setTimeout(() => el.read.classList.add('hidden'), 2600);
@@ -564,10 +566,10 @@
   }
 
   // ---------- Sal's warm-up: three throws that do not count, the first time you flick ----------
-  const TUT = { on: false, step: 0, last: null };
+  const TUT = { on: false, step: 0, last: null, wait: null };
   const TUT_LINES = [
     'Drag the ball left or right to line up. Then pull it back and flick forward. A faster flick is a harder throw.',
-    'Now hook one. Curl your thumb to one side as you flick, and the ball bends that way at the pins.',
+    'Now hook one. Curl your thumb left or right as you flick, and the ball breaks that way near the pins.',
     'Last one. A smooth flick goes where you sent it. A shaky one drifts. Take your time.',
   ];
   function coach(text, mood) {
@@ -575,9 +577,9 @@
     face(el.coachFace, 'sal', mood || 'neutral');
     el.coachText.textContent = text;
   }
-  function tutStart() { TUT.on = true; TUT.step = 0; coach(TUT_LINES[0], 'smile'); }
+  function tutStart() { TUT.on = true; TUT.step = 0; clearTimeout(TUT.wait); TUT.wait = null; coach(TUT_LINES[0], 'smile'); }
   function tutEnd() {
-    TUT.on = false; store('pk_flick_tut', '1');
+    TUT.on = false; store('pk_flick_tut', '1'); clearTimeout(TUT.wait); TUT.wait = null;
     el.coach.classList.add('hidden');
     freshFrames(); G.frame = 0; G.ball = 1; G.gutters = 0;
     renderSheet(); startTurn();
@@ -590,12 +592,15 @@
     else if (TUT.step === 1) say = !s.curve ? 'That one ran straight. Curl your thumb more as you let go.' : 'There is the hook. ' + n + ' down.';
     else say = (s.shake >= 0.2 ? 'A little shaky, so it drifted. ' : n >= 8 ? 'Clean. ' : 'Smooth enough. ') + 'That is all there is to it.';
     coach(say, n >= 8 ? 'happy' : 'neutral');
-    setTimeout(() => {
-      if (!TUT.on) return;
-      TUT.step++;
-      if (TUT.step >= TUT_LINES.length) { tutEnd(); return; }
-      coach(TUT_LINES[TUT.step]); startTurn();
-    }, 2200);
+    TUT.wait = setTimeout(tutNext, 4500);              // time to read her; Next moves on sooner
+  }
+  // on to the next warm-up throw (or the real game), whether or not this one was thrown
+  function tutNext() {
+    if (!TUT.on || (G.phase !== 'setup' && !TUT.wait)) return;     // not while a ball is rolling
+    clearTimeout(TUT.wait); TUT.wait = null;
+    TUT.step++;
+    if (TUT.step >= TUT_LINES.length) { tutEnd(); return; }
+    coach(TUT_LINES[TUT.step]); startTurn();
   }
 
   // called by Scene when the ball + pins settle
@@ -772,7 +777,8 @@
     el.pad.addEventListener('pointermove', padMove);
     el.pad.addEventListener('pointerup', padUp);
     el.pad.addEventListener('pointercancel', padUp);
-    $('coach-skip').addEventListener('click', () => { if (TUT.on && G.phase === 'setup') tutEnd(); });
+    $('coach-next').addEventListener('click', () => { sfx('tick'); tutNext(); });
+    $('coach-skip').addEventListener('click', () => { if (TUT.on && (G.phase === 'setup' || TUT.wait)) { sfx('tick'); tutEnd(); } });
     // the card before a game: pick how to throw, or ask Sal to show you again
     const bm = $('btn-mode'), bh = $('btn-howto');
     const paintMode = () => { bm.textContent = flick ? 'Flick' : 'Sliders'; bh.classList.toggle('hidden', !flick); bh.classList.toggle('teal', !!TUT.ask); bh.classList.toggle('ghost', !TUT.ask); };
