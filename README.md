@@ -19,9 +19,12 @@ week you get two free shifts and then league night:
   play back the pattern on the cabinet's buttons.
 - **League night** (`lanes.html`): 3D ten-pin bowling with real physics. Pins are
   regulation weight and shape, so the pocket (just beside the head pin) strikes and a
-  dead-centre hit leaves a split. Set aim, power, curve and spin, read the preview
-  line and the pin cam, and beat this week's rival team. More power hits harder but
-  drifts further from the line.
+  dead-centre hit leaves a split. You throw with your thumb: drag the ball sideways to line
+  up, pull it back and flick forward. The flick's speed is the power, its direction is
+  where the ball heads, a curling thumb hooks it, and a shaky flick drifts further than
+  a smooth one. Sal walks you through three warm-up throws the first time. The older
+  way, four sliders and a Throw button with a preview line, is still there: switch on
+  the card before a game or in the menu.
 - **Lane conditions** change week to week (dry boards hook more, fresh oil hooks
   less), every league night carries two **side bets**, and Vale's hired professional
   can be challenged once a week for money off the note.

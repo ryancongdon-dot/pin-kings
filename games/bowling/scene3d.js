@@ -562,9 +562,11 @@ const Scene = (() => {
 
   // designed lateral position at progress p — a big U that ends near the middle,
   // straight when curve=0. (Forward speed is separate & physical.)
-  function curveTargetX(p, aimX, curve, spin) {
+  // A flicked throw says where it is heading itself (`endX`, from the direction of
+  // the flick); a slider throw with curve ends nearer the middle.
+  function curveTargetX(p, aimX, curve, spin, toX) {
     const mag = Math.abs(curve), dir = Math.sign(curve);
-    const endX = aimX * (1 - mag);                       // more curve -> ends nearer middle
+    const endX = toX != null ? toX : aimX * (1 - mag);   // more curve -> ends nearer middle
     const bulge = mag * SHOT.bulge * hookScale * (SHOT.spinBase + (1 - SHOT.spinBase) * spin);
     const hump = Math.sin(Math.PI * Math.pow(clamp(p, 0, 1), SHOT.humpSkew));
     return lerp(aimX, endX, p) + dir * bulge * hump;
@@ -574,12 +576,12 @@ const Scene = (() => {
 
   // The path is purely geometric in z, so the drawn preview is exactly the lane
   // path the ball will steer along (independent of speed).
-  function pathPoints(aimX, curve, spin) {
+  function pathPoints(aimX, curve, spin, toX) {
     const pts = [];
     const N = 48;
     for (let i = 0; i <= N; i++) {
       const z = lerp(0.15, Z_HEAD, i / N);
-      const x = curveTargetX(progressFromZ(z), aimX, curve, spin);
+      const x = curveTargetX(progressFromZ(z), aimX, curve, spin, toX);
       pts.push(new THREE.Vector3(clamp(x, -LANE_HW, LANE_HW), 0.025, z));
       if (Math.abs(x) > GUTTER_LINE) break;              // leaves the lane -> gutter
     }
@@ -587,12 +589,12 @@ const Scene = (() => {
   }
 
   // position the ball at the start spot and draw the predicted trajectory
-  function previewShot({ aimX, curve, spin, power }) {
+  function previewShot({ aimX, curve, spin, power, endX, spread }) {
     const x = clamp(aimX, -LANE_HW + BALL_R, LANE_HW - BALL_R);
     ballBody.velocity.set(0, 0, 0);
     ballBody.angularVelocity.set(0, 0, 0);
     ballBody.position.set(x, BALL_R, 0.15);
-    const pts = pathPoints(x, curve, spin);
+    const pts = pathPoints(x, curve, spin, endX);
     aimLine.geometry.setFromPoints(pts);
     aimLine.visible = guide;
     if (aimTarget) {
@@ -602,9 +604,24 @@ const Scene = (() => {
       if (aimSpread) {
         aimSpread.position.set(end.x, 0.012, Z_HEAD + 0.26);
         aimSpread.scale.x = 2 * (1.6 * driftSigma(power == null ? 0.7 : clamp(power, 0, 1)) + 0.012);
-        aimSpread.visible = guide;
+        aimSpread.visible = guide && spread !== false;
       }
     }
+  }
+
+  // The flick throw: the ball follows the thumb back from the foul line (metres).
+  function windUp(x, back) {
+    if (rolling) return;
+    ballBody.position.set(clamp(x, -LANE_HW + BALL_R, LANE_HW - BALL_R), BALL_R, 0.15 + clamp(back || 0, 0, 1.2));
+    ballBody.quaternion.set(0, 0, 0, 1);
+  }
+  // how many CSS pixels one metre across the lane covers at the foul line
+  const _pa = new THREE.Vector3(), _pb = new THREE.Vector3();
+  function pxPerMetre() {
+    if (!camera) return 200;
+    camera.updateMatrixWorld();
+    _pa.set(-0.5, 0, 0.15).project(camera); _pb.set(0.5, 0, 0.15).project(camera);
+    return Math.max(40, Math.abs(_pb.x - _pa.x) / 2 * window.innerWidth);
   }
 
   // equip a ball (from the Pro Shop): weight(lb) -> mass (pin carry),
@@ -628,15 +645,17 @@ const Scene = (() => {
     const spin = clamp(opts.spin, 0, 1);
     const aimX = ballBody.position.x;
     // how far this release will wander off the drawn line by the pins
-    const drift = opts.drift != null ? opts.drift : gauss() * driftSigma(power);
-    shot = { aimX, power, curve, spin, drift };
+    // (`loose` widens it: a shaky flick wanders more than a smooth one)
+    const drift = opts.drift != null ? opts.drift : gauss() * driftSigma(power) * (opts.loose || 1);
+    const endX = opts.endX != null ? clamp(opts.endX, -LANE_HW - 0.3, LANE_HW + 0.3) : null;
+    shot = { aimX, power, curve, spin, drift, endX };
 
     const speed = lerp(SHOT.speedMin, SHOT.speedMax, power);
     curSpeed = speed;
     // initial lateral velocity = the path tangent at the foul line
     const laneTravel = 0.15 - Z_HEAD;
     const dpdt = speed / laneTravel;
-    const dxdp = (curveTargetX(0.004, aimX, curve, spin) - curveTargetX(0, aimX, curve, spin)) / 0.004;
+    const dxdp = (curveTargetX(0.004, aimX, curve, spin, endX) - curveTargetX(0, aimX, curve, spin, endX)) / 0.004;
 
     // glue the ball to the lane during the approach (KINEMATIC = no gravity, so
     // it can't bounce on release); it switches back to DYNAMIC just before the
@@ -679,7 +698,7 @@ const Scene = (() => {
       const steerActive = steering && b.position.z > (Z_HEAD + SHOT.steerStopZ) && !inGutter;
       if (steerActive) {
         const pr = progressFromZ(b.position.z);
-        const tx = curveTargetX(pr, shot.aimX, shot.curve, shot.spin) + shot.drift * pr * Math.sqrt(pr);
+        const tx = curveTargetX(pr, shot.aimX, shot.curve, shot.spin, shot.endX) + shot.drift * pr * Math.sqrt(pr);
         if (Math.abs(tx) > GUTTER_LINE) {
           steering = false;                          // arc runs off the lane -> gutter
         } else {
@@ -753,7 +772,7 @@ const Scene = (() => {
     const keep = onSettled; let res = null;
     muted = true; onSettled = (r) => { res = r; };
     setRack(o.standing || null); placeBall(o.aimX || 0);
-    roll({ power: o.power == null ? 0.7 : o.power, curve: o.curve || 0, spin: o.spin == null ? 0.4 : o.spin, drift: o.drift });
+    roll({ power: o.power == null ? 0.7 : o.power, curve: o.curve || 0, spin: o.spin == null ? 0.4 : o.spin, drift: o.drift, endX: o.endX, loose: o.loose });
     let n = 0, entryX = null, exitV = null, maxY = 0, ballMaxY = 0;
     while (rolling && n++ < 1500) {
       stepPhysics(1 / 60);
@@ -1041,7 +1060,7 @@ const Scene = (() => {
   }
 
   return {
-    init, setRack, placeBall, previewShot, roll, setBall, setGuide(on) { guide = !!on; },
+    init, setRack, placeBall, previewShot, roll, setBall, windUp, pxPerMetre, setGuide(on) { guide = !!on; },
     set onSettled(fn) { onSettled = fn; },
     set onImpact(fn) { onImpact = fn; },
     set onClack(fn) { onClack = fn; },
