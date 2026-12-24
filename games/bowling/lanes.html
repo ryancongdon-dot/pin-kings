@@ -61,6 +61,8 @@
   <!-- the flick throw: the whole lane is the touch pad; after a throw, what the game read from it -->
   <div id="flick-pad" class="flick-pad hidden"></div>
   <div id="flick-read" class="px-chip flick-read hidden"></div>
+  <!-- the swing throw: the needle that swings while the ball is held back -->
+  <div id="needle" class="px-chip needle hidden"><b>Hook</b><span>L</span><div class="nd-bar"><i id="needle-mark"></i></div><span>R</span></div>
   <!-- Sal talks you through the warm-up throws -->
   <div id="coach" class="px-panel dark coach hidden">
     <canvas id="coach-face" class="face" width="48" height="48"></canvas>
@@ -83,7 +85,7 @@
         <div id="title-league" class="pre-line"></div>
         <div id="pre-ball" class="pre-ball"></div>
         <div id="pre-cond" class="pre-cond"></div>
-        <div class="res-line pre-throw"><span>Throw</span><button id="btn-howto" class="px-btn small ghost">Warm up with Sal</button><button id="btn-mode" class="px-btn small teal">Flick</button></div>
+        <div class="res-line pre-throw"><span>Throw: tap to change</span><button id="btn-howto" class="px-btn small ghost">Warm up with Sal</button><button id="btn-mode" class="px-btn small teal">Flick</button></div>
       </div>
       <div class="px-win-foot">
         <button id="btn-play" class="px-btn big">Bowl</button>

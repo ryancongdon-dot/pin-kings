@@ -576,8 +576,14 @@
       };
       if (A) { tog('Sound effects', A.sfx, (v) => A.setSfx(v)); tog('Music', A.music, (v) => A.setMusic(v)); }
       // how you bowl: flick the ball with your thumb (the default), or set sliders and press Throw
-      let fl = true; try { fl = localStorage.getItem('pk_throw') !== 'sliders'; } catch (e) { /* private mode */ }
-      tog('Flick to throw', fl, (v) => { try { localStorage.setItem('pk_throw', v ? 'flick' : 'sliders'); } catch (e) { /* private mode */ } });
+      // how you bowl: flick (the default), swing (pull back, push when the needle is right), or sliders and a Throw button
+      const TM = ['flick', 'swing', 'sliders'], TN = { flick: 'Flick', swing: 'Swing', sliders: 'Sliders' };
+      let tm = 'flick'; try { tm = localStorage.getItem('pk_throw') || 'flick'; } catch (e) { /* private mode */ }
+      if (TM.indexOf(tm) < 0) tm = 'flick';
+      const tr = UI.h('div', 'opt-row', '<span>Bowling throw</span>');
+      const tb = UI.h('button', 'px-btn small teal', TN[tm]);
+      tb.addEventListener('click', () => { try { localStorage.setItem('pk_throw', TM[(TM.indexOf(tm) + 1) % TM.length]); } catch (e) { /* private mode */ } sfx('tick'); api.refresh(); });
+      tr.appendChild(tb); el.appendChild(tr);
       const link = (label, icon, fn, cls) => { const b = UI.h('button', 'px-btn ' + (cls || 'ghost')); b.style.width = '100%'; b.style.margin = 'calc(var(--u) * 2) 0'; b.appendChild(Icons.el(icon, 0.84)); b.appendChild(UI.h('span', null, label)); b.addEventListener('click', () => { sfx('select'); api.close(true); fn(); }); el.appendChild(b); };
       if (mode === 'play') link('Journal', 'book', () => Journal.open());
       link('How to play', 'chat', openHelp);
@@ -590,7 +596,7 @@
     UI.win({ title: 'How to play', icon: 'chat', body: '<div class="help">' +
       '<p><b>Walk</b> with <span class="k">A</span> <span class="k">D</span> or the arrow keys, or tap where you want to go. Press <span class="k">E</span> or tap a person to talk.</p>' +
       '<p><b>Each week</b> you get two free shifts. Spend them at Rosa\'s pizza counter or Mac\'s repair bench for cash, then bowl <b>league night</b> at the lanes.</p>' +
-      '<p><b>Bowling:</b> drag the ball sideways to line up, pull it back, then flick forward. A faster flick is a harder throw, the ball goes the way you flick, and curling your thumb hooks it. A smooth flick runs true and a shaky one drifts. Aim for the <b>pocket</b>, just beside the head pin; hitting it dead centre leaves pins standing. If you would rather set sliders and press Throw, turn off <b>Flick to throw</b> in the menu. Beat the other team\'s score to win the night. Side bets pay extra, win or lose.</p>' +
+      '<p><b>Bowling:</b> drag the ball sideways to line up, pull it back, then flick forward. A faster flick is a harder throw, the ball goes the way you flick, and curling your thumb hooks it. A smooth flick runs true and a shaky one drifts. Aim for the <b>pocket</b>, just beside the head pin; hitting it dead centre leaves pins standing. If you would rather set sliders and press Throw, change <b>Bowling throw</b> in the menu. <b>Swing</b> is there too: pull back and hold while a needle swings, and push when it is where you want the hook. Beat the other team\'s score to win the night. Side bets pay extra, win or lose.</p>' +
       '<p><b>Quests</b> count what you do <b>after</b> you are asked. One game or shift pays off one step.</p>' +
       '<p><b>Lanes change</b> from week to week. Dry boards hook more, fresh oil hooks less. A practice game shows you how they play.</p>' +
       '<p><b>Cash</b> buys better balls from Sal and renovations from Gus, and pays down the bank note. Every renovation changes the alley and comes with a perk.</p>' +

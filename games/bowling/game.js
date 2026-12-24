@@ -1,12 +1,16 @@
 // game.js — Pin Kings: state machine, the throw, scoring & UI.
 // Drives the 3D `Scene`. Loaded after scene3d.js.
 //
-// THE SHOT (the heart of the game) has two ways to throw, chosen on the card
+// THE SHOT (the heart of the game) has three ways to throw, chosen on the card
 // before a game or in the alley's menu:
 //   FLICK (the default): drag the ball sideways to line up, pull it back, then
 //   flick forward. The speed of the flick is the power, its direction is where
 //   the ball heads, a thumb that curls as it flicks hooks the ball, and a shaky
 //   flick drifts further than a smooth one. See FLICK below.
+//   SWING: the same pull back and push, but the push only sets the power. While the
+//   ball is held back a needle swings across a gauge; where it is when the thumb starts
+//   forward is the hook (centre is straight). The ball leaves straight down the line it
+//   was lined up on. A truer ball swings the needle more slowly. See NEEDLE below.
 //   SLIDERS: dial in AIM, POWER, CURVE and SPIN, read the line drawn on the lane,
 //   then hit THROW.
 (() => {
@@ -49,9 +53,16 @@
     shakeFree: 0.008, shakeFull: 0.038,   // sideways wobble of the stroke, as a share of its length
     shakeDrift: 2.0,            // a fully shaky flick drifts this much further (x1 + this)
     late: { power: 0.45, loose: 2 },      // the ball a drill's shot clock throws for you
+    // the swing throw's needle
+    needleSecs: 1.5,            // seconds for one full swing (there and back) with a house ball; a truer ball takes longer
+    needleDead: 0.07,           // this close to the centre is a straight ball
   };
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* private mode */ } return null; };
-  let flick = store('pk_throw') !== 'sliders';
+  // `flick` is true for both thumb throws (they share the pad and the pull-back stroke); `swing` only for the needle one
+  let flick = store('pk_throw') !== 'sliders', swing = store('pk_throw') === 'swing';
+  const MODES = ['flick', 'swing', 'sliders'], MODE_NAME = { flick: 'Flick', swing: 'Swing', sliders: 'Sliders' };
+  const throwMode = () => (swing ? 'swing' : flick ? 'flick' : 'sliders');
+  let steadyK = 1;              // the equipped ball's (and Sal's perks') drift scale: under 1 is truer
   const $ = (id) => document.getElementById(id);
   const sfx = (n, a) => { if (window.GameAudio) GameAudio.play(n, a); };
   const leave = () => {
@@ -96,7 +107,7 @@
       resultBody: $('result-body'),
       btnAgain: $('btn-again'),
       btnHub: $('btn-hub'),
-      pad: $('flick-pad'), read: $('flick-read'),
+      pad: $('flick-pad'), read: $('flick-read'), needle: $('needle'), needleMark: $('needle-mark'),
       coach: $('coach'), coachFace: $('coach-face'), coachText: $('coach-text'),
       oppTotal: $('opp-total'), oppName: $('opp-name'),
       faceYou: $('face-you'), faceOpp: $('face-opp'),
@@ -347,6 +358,7 @@
   // ---------- phase flow ----------
   function startTurn() {
     flickReset();
+    needleStop(0);
     if (TUT.on) {                                        // Sal's warm-up always throws at a full rack
       G.standing = new Array(10).fill(true);
       Scene.setRack(null);
@@ -375,9 +387,10 @@
     const inSetup = (p === 'setup');
     el.setup.classList.toggle('hidden', !inSetup || flick);
     el.pad.classList.toggle('hidden', !inSetup || !flick);
+    el.needle.classList.toggle('hidden', !(swing && (inSetup || p === 'rolling')));
     el.btnThrow.disabled = !inSetup;
     el.phaseHint.classList.toggle('hidden', !inSetup || TUT.on || (DRILL ? DR.i > 0 : G.frame > 0 || G.ball > 1));
-    if (inSetup) el.phaseHint.textContent = DRILL ? drillGoal() : flick ? 'Drag the ball to line up. Pull back, then flick.' : 'Aim for the pocket, just beside the head pin. More power drifts wider.';
+    if (inSetup) el.phaseHint.textContent = DRILL ? drillGoal() : swing ? 'Drag to line up. Pull back and hold, then push when the needle is where you want it.' : flick ? 'Drag the ball to line up. Pull back, then flick.' : 'Aim for the pocket, just beside the head pin. More power drifts wider.';
   }
 
   function updateLabels() {
@@ -462,7 +475,7 @@
       const sx = Math.abs(x - FL.lastX), sy = Math.abs(y - FL.lastY);
       if (sx > sy * 2) FL.y0 += (y - FL.y0) * 0.25;        // a sideways drag is never dead level: let the line follow it
       if (Math.abs(y - FL.y0) < 8) FL.pts = [p];           // where a throw would start from
-      if (y - FL.y0 > FLICK.slop) { FL.mode = 'pull'; FL.pts = [p]; }
+      if (y - FL.y0 > FLICK.slop) { FL.mode = 'pull'; FL.pts = [p]; needleStart(p.t); }
       else if (FL.y0 - y > FLICK.slop) { FL.mode = 'flick'; FL.pts.push(p); FL.topY = y; }
       else {
         const half = (Scene.LANE_HW - 0.12) * Scene.pxPerMetre();
@@ -489,11 +502,36 @@
     const mode = FL.mode, pts = FL.pts;
     flickReset();
     if (G.phase !== 'setup') return;
-    const shot = (mode === 'flick' && e.type === 'pointerup') ? readFlick(pts) : null;
+    let shot = (mode === 'flick' && e.type === 'pointerup') ? readFlick(pts) : null;
+    if (shot && swing && NEEDLE.t0 == null) { shot = null; toast('Pull back first', 1000); Scene.windUp(aimToWorld(G.aim), 0); updatePreview(); return; }
+    if (shot && swing) {                                   // the push is only the power: hook is the needle, direction is the line
+      const v = needleAt(pts[1].t), h = Math.abs(v) < FLICK.needleDead ? 0 : v;
+      shot.curve = h; shot.spin = 0.4 + 0.6 * Math.abs(h); shot.endX = aimToWorld(G.aim);
+      needleStop(v);
+    } else needleStop(0);
     if (shot) { throwFlick(shot); return; }
     if (mode !== 'slide') { Scene.windUp(aimToWorld(G.aim), 0); if (e.type === 'pointerup') toast(mode === 'pull' ? 'Now flick forward' : 'Flick faster', 1000); }
     updatePreview();
   }
+
+  // ---------- the swing throw's needle ----------
+  // It starts swinging from the centre when the ball is pulled back, and is read at the
+  // moment the thumb starts forward. Times are event timestamps (the same clock as rAF).
+  // It starts from a different spot each time, so there is no rhythm to learn by heart.
+  const NEEDLE = { t0: null, ph: 0, raf: 0 };
+  const needleAt = (t) => Math.sin(NEEDLE.ph + (t - NEEDLE.t0) / 1000 * 2 * Math.PI * clamp(steadyK, 0.5, 1.3) / FLICK.needleSecs);
+  const needlePaint = (v) => { if (el.needleMark) el.needleMark.style.left = (50 + v * 50) + '%'; };
+  function needleStart(t) {
+    if (!swing) return;
+    NEEDLE.t0 = t; NEEDLE.ph = Math.random() * 2 * Math.PI; cancelAnimationFrame(NEEDLE.raf);
+    const tick = (now) => {
+      if (NEEDLE.t0 == null || (FL.mode !== 'pull' && FL.mode !== 'flick')) return;
+      if (FL.mode === 'pull') needlePaint(needleAt(now));          // it freezes the moment the thumb starts forward
+      NEEDLE.raf = requestAnimationFrame(tick);
+    };
+    NEEDLE.raf = requestAnimationFrame(tick);
+  }
+  function needleStop(v) { cancelAnimationFrame(NEEDLE.raf); NEEDLE.t0 = null; needlePaint(v); }
 
   // Turn the thumb's stroke into a throw. Returns null for a stroke too short or too slow to be one.
   function readFlick(pts) {
@@ -559,27 +597,34 @@
     clearTimeout(readT); readT = setTimeout(() => el.read.classList.add('hidden'), 2600);
     throwBall(shot);
   }
-  function setThrowMode(on) {
-    flick = !!on; store('pk_throw', flick ? 'flick' : 'sliders');
+  function setThrowMode(m) {
+    flick = m !== 'sliders'; swing = m === 'swing'; store('pk_throw', m);
     document.body.classList.toggle('flick', flick);
     if (G.phase === 'setup') { setPhase('setup'); syncSliders(); updatePreview(); }
   }
 
   // ---------- Sal's warm-up: three throws that do not count, the first time you flick ----------
   const TUT = { on: false, step: 0, last: null, wait: null };
-  const TUT_LINES = [
+  const TUT_FLICK = [
     'Drag the ball left or right to line up. Then pull it back and flick forward. A faster flick is a harder throw.',
     'Now hook one. Curl your thumb left or right as you flick, and the ball breaks that way near the pins.',
     'Last one. A smooth flick goes where you sent it. A shaky one drifts. Take your time.',
   ];
+  const TUT_SWING = [
+    'Drag the ball left or right to line up. Pull back and hold: the needle starts to swing. Push forward while it is in the middle for a straight ball.',
+    'Now hook one. Pull back, wait until the needle is out to one side, then push. The ball breaks that way near the pins.',
+    'Last one. A longer, faster push is a harder throw, and a harder throw drifts more. Take your time.',
+  ];
+  let TUT_LINES = TUT_FLICK;
+  const tutKey = () => (swing ? 'pk_swing_tut' : 'pk_flick_tut');
   function coach(text, mood) {
     el.coach.classList.remove('hidden');
     face(el.coachFace, 'sal', mood || 'neutral');
     el.coachText.textContent = text;
   }
-  function tutStart() { TUT.on = true; TUT.step = 0; clearTimeout(TUT.wait); TUT.wait = null; coach(TUT_LINES[0], 'smile'); }
+  function tutStart() { TUT_LINES = swing ? TUT_SWING : TUT_FLICK; TUT.on = true; TUT.step = 0; clearTimeout(TUT.wait); TUT.wait = null; coach(TUT_LINES[0], 'smile'); }
   function tutEnd() {
-    TUT.on = false; store('pk_flick_tut', '1'); clearTimeout(TUT.wait); TUT.wait = null;
+    TUT.on = false; store(tutKey(), '1'); clearTimeout(TUT.wait); TUT.wait = null;
     el.coach.classList.add('hidden');
     freshFrames(); G.frame = 0; G.ball = 1; G.gutters = 0;
     renderSheet(); startTurn();
@@ -588,7 +633,10 @@
   function tutSettled(res) {
     const n = res.down.length, s = TUT.last || {};
     let say;
-    if (TUT.step === 0) say = res.gutter && !n ? 'In the gutter. Flick straight up the lane.' : s.power < 0.3 ? n + ' down. Soft, though. Flick faster for more power.' : n + ' down. Good.';
+    if (swing) say = TUT.step === 0 ? (s.curve ? 'The needle was off centre, so it hooked. ' + n + ' down.' : 'Dead centre. ' + n + ' down.')
+      : TUT.step === 1 ? (!s.curve ? 'That one ran straight. Let the needle swing further out before you push.' : 'There is the hook. ' + n + ' down.')
+      : (s.power < 0.3 ? 'Soft. Pull back further and push faster for more power. ' : '') + 'That is all there is to it.';
+    else if (TUT.step === 0) say = res.gutter && !n ? 'In the gutter. Flick straight up the lane.' : s.power < 0.3 ? n + ' down. Soft, though. Flick faster for more power.' : n + ' down. Good.';
     else if (TUT.step === 1) say = !s.curve ? 'That one ran straight. Curl your thumb more as you let go.' : 'There is the hook. ' + n + ' down.';
     else say = (s.shake >= 0.2 ? 'A little shaky, so it drifted. ' : n >= 8 ? 'Clean. ' : 'Smooth enough. ') + 'That is all there is to it.';
     coach(say, n >= 8 ? 'happy' : 'neutral');
@@ -752,7 +800,7 @@
     el.title.classList.add('hidden');
     el.results.classList.add('hidden');
     el.coach.classList.add('hidden'); TUT.on = false;
-    if (flick && (TUT.ask || !store('pk_flick_tut'))) { TUT.ask = false; tutStart(); }
+    if (flick && (TUT.ask || !store(tutKey()))) { TUT.ask = false; tutStart(); }
     startTurn();
     renderSheet();
   }
@@ -781,8 +829,8 @@
     $('coach-skip').addEventListener('click', () => { if (TUT.on && (G.phase === 'setup' || TUT.wait)) { sfx('tick'); tutEnd(); } });
     // the card before a game: pick how to throw, or ask Sal to show you again
     const bm = $('btn-mode'), bh = $('btn-howto');
-    const paintMode = () => { bm.textContent = flick ? 'Flick' : 'Sliders'; bh.classList.toggle('hidden', !flick); bh.classList.toggle('teal', !!TUT.ask); bh.classList.toggle('ghost', !TUT.ask); };
-    bm.addEventListener('click', () => { sfx('tick'); setThrowMode(!flick); paintMode(); });
+    const paintMode = () => { bm.textContent = MODE_NAME[throwMode()]; bh.classList.toggle('hidden', !flick); bh.classList.toggle('teal', !!TUT.ask); bh.classList.toggle('ghost', !TUT.ask); };
+    bm.addEventListener('click', () => { sfx('tick'); setThrowMode(MODES[(MODES.indexOf(throwMode()) + 1) % MODES.length]); paintMode(); });
     bh.addEventListener('click', () => { sfx('tick'); TUT.ask = !TUT.ask; paintMode(); });
     paintMode();
 
@@ -846,7 +894,8 @@
     // this week's lane condition changes how much the ball hooks (practice uses it too)
     const cond = DRILL ? { oil: DRILL.oil || 'house' } : n || (L && !L.done ? L.beginNight() : null);
     const oil = (L && cond && L.OIL[cond.oil]) || { name: 'House shot', desc: 'The usual oil. Nothing tricky.', hook: 1 };
-    Scene.setBall(Object.assign({}, ball, { hook: ball.hook * oil.hook, steady: (L ? L.steady() : 1) * (ball.steady || 1) }));
+    steadyK = (L ? L.steady() : 1) * (ball.steady || 1);
+    Scene.setBall(Object.assign({}, ball, { hook: ball.hook * oil.hook, steady: steadyK }));
     if (DRILL && DRILL.blind) Scene.setGuide(false);
     face(el.faceYou, 'you', 'neutral'); face($('pre-you'), 'you', 'smile');
     if (n && rival) {
@@ -879,7 +928,7 @@
     if (ev && ev.kind === 'bowl') line(ev.icon, '<i>' + ev.name + '.</i> ' + ev.desc, '', 'cond');
     if (window.UI) UI.fadeIn();
     // for automated checks: finish a game from a list of frames
-    window.__bowl = { G, oil, DR, DRILL, FLICK, TUT, readFlick, finish(rolls, gutters) { rolls.forEach((r, i) => { G.frames[i].rolls = r.slice(); }); G.gutters = gutters || 0; G.frame = 9; computeScores(); renderSheet(); endGame(); } };
+    window.__bowl = { G, oil, DR, DRILL, FLICK, TUT, NEEDLE, readFlick, finish(rolls, gutters) { rolls.forEach((r, i) => { G.frames[i].rolls = r.slice(); }); G.gutters = gutters || 0; G.frame = 9; computeScores(); renderSheet(); endGame(); } };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -22,8 +22,10 @@ week you get two free shifts and then league night:
   dead-centre hit leaves a split. You throw with your thumb: drag the ball sideways to line
   up, pull it back and flick forward. The flick's speed is the power, its direction is
   where the ball heads, a curling thumb hooks it, and a shaky flick drifts further than
-  a smooth one. Sal walks you through three warm-up throws the first time. The older
-  way, four sliders and a Throw button with a preview line, is still there: switch on
+  a smooth one. Sal walks you through three warm-up throws the first time. A swing
+  throw (pull back and hold while a needle swings, push when it is centred for a
+  straight ball or off to one side for a hook) and the older way, four sliders and a
+  Throw button with a preview line, are there too: switch on
   the card before a game or in the menu.
 - **Lane conditions** change week to week (dry boards hook more, fresh oil hooks
   less), every league night carries two **side bets**, and Vale's hired professional
