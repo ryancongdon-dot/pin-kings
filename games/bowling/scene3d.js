@@ -69,6 +69,7 @@ const Scene = (() => {
     pinPinF: 0.22, pinPinE: 0.5,      // pin into pin
     pinAngD: 0.1, pinLinD: 0.02,      // a standing pin: free to wobble
     downAngD: 0.55, downLinD: 0.3,    // a fallen pin: drags on the deck, rolls a little, stops
+    steadyTilt: 0.995, steadyAngD: 0.9,   // an upright pin within about 6 degrees (it tips at 11.5) once the ball has gone
     maxUp: 2.2, maxSpeed: 13,         // pins hop and scatter; they never rocket into the ceiling
   };
   let muted = false;                // true while measuring throws off-screen
@@ -729,9 +730,12 @@ const Scene = (() => {
 
     world.step(FIXED, dt, MAX_SUBSTEPS);
     simClock += dt;
+    // once the ball is through, a pin that is still upright and barely rocking is steadied,
+    // so the result is not held up for seconds by a wobble that was never going to tip it
+    const ballDone = rolling && (ballBody.position.z < LANE_END - BALL_R || (inGutter && ballBody.position.z < -6));
     for (const p of pins) {
-      const b = p.body, v = b.velocity, fallen = pinTilt(p) < 0.6;
-      b.angularDamping = fallen ? TUNE.downAngD : TUNE.pinAngD;
+      const b = p.body, v = b.velocity, tilt = pinTilt(p), fallen = tilt < 0.6;
+      b.angularDamping = fallen ? TUNE.downAngD : (ballDone && tilt > TUNE.steadyTilt) ? TUNE.steadyAngD : TUNE.pinAngD;
       b.linearDamping = fallen ? TUNE.downLinD : TUNE.pinLinD;
       if (v.y > TUNE.maxUp) v.y = TUNE.maxUp;
       const sp = v.length();
@@ -744,15 +748,22 @@ const Scene = (() => {
       const ballGuttered = inGutter && ballBody.position.z < -6;
       // standing pins must be dead still (one may yet topple); fallen ones only slow
       let pinsCalm = true;
+      // A pin already in the pit or a gutter is out of play: it is down whatever it does
+      // next, and cannot reach a standing pin, so nobody waits for it to stop rattling.
+      // A fallen pin still on the deck only matters while it is travelling.
+      let anyUp = false;
       for (const p of pins) {
+        const bp = p.body.position;
+        if (bp.z < LANE_END || bp.y < -0.02 || Math.abs(bp.x) > LANE_HW + 0.02) continue;
         const fallen = pinTilt(p) < 0.6, v2 = p.body.velocity.lengthSquared(), w2 = p.body.angularVelocity.lengthSquared();
-        if (fallen ? (v2 > 0.25 || w2 > 2.5) : (v2 > 0.03 || w2 > 0.08)) { pinsCalm = false; break; }
+        if (!fallen) anyUp = true;
+        if (fallen ? v2 > 0.12 : (v2 > 0.03 || w2 > 0.08)) { pinsCalm = false; break; }
       }
       if ((ballStopped || ballPastPins || ballGuttered) && pinsCalm) settleTimer += dt;
       else settleTimer = Math.max(0, settleTimer - dt * 0.5);
 
-      // hard timeout so a stuck ball never hangs the turn
-      if (settleTimer > 0.7 || rollTime > 11) {
+      // hard timeout so a stuck ball never hangs the turn. With every pin down there is nothing left to watch.
+      if (settleTimer > (pinsCalm && !anyUp ? 0.25 : 0.5) || rollTime > 11) {
         rolling = false;
         finishRoll();
       }
