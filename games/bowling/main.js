@@ -575,9 +575,6 @@
         r.appendChild(b); el.appendChild(r);
       };
       if (A) { tog('Sound effects', A.sfx, (v) => A.setSfx(v)); tog('Music', A.music, (v) => A.setMusic(v)); }
-      // how you bowl: flick the ball with your thumb (the default), or set sliders and press Throw
-      let fl = true; try { fl = localStorage.getItem('pk_throw') !== 'sliders'; } catch (e) { /* private mode */ }
-      tog('Flick to throw', fl, (v) => { try { localStorage.setItem('pk_throw', v ? 'flick' : 'sliders'); } catch (e) { /* private mode */ } });
       const link = (label, icon, fn, cls) => { const b = UI.h('button', 'px-btn ' + (cls || 'ghost')); b.style.width = '100%'; b.style.margin = 'calc(var(--u) * 2) 0'; b.appendChild(Icons.el(icon, 0.84)); b.appendChild(UI.h('span', null, label)); b.addEventListener('click', () => { sfx('select'); api.close(true); fn(); }); el.appendChild(b); };
       if (mode === 'play') link('Journal', 'book', () => Journal.open());
       link('How to play', 'chat', openHelp);
@@ -590,7 +587,7 @@
     UI.win({ title: 'How to play', icon: 'chat', body: '<div class="help">' +
       '<p><b>Walk</b> with <span class="k">A</span> <span class="k">D</span> or the arrow keys, or tap where you want to go. Press <span class="k">E</span> or tap a person to talk.</p>' +
       '<p><b>Each week</b> you get two free shifts. Spend them at Rosa\'s pizza counter or Mac\'s repair bench for cash, then bowl <b>league night</b> at the lanes.</p>' +
-      '<p><b>Bowling:</b> drag the ball sideways to line up, pull it back, then flick forward. A faster flick is a harder throw, the ball goes the way you flick, and curling your thumb hooks it. A smooth flick runs true and a shaky one drifts. Aim for the <b>pocket</b>, just beside the head pin; hitting it dead centre leaves pins standing. If you would rather set sliders and press Throw, turn off <b>Flick to throw</b> in the menu. Beat the other team\'s score to win the night. Side bets pay extra, win or lose.</p>' +
+      '<p><b>Bowling:</b> drag the ball sideways to line up; the line on the lane shows where a straight ball goes. Pull back and hold, and a needle swings across the hook gauge. Push forward when it is in the middle for a straight ball, or out to one side to hook the ball that way. A longer, faster push is a harder throw, and a harder or shakier one drifts further. Aim for the <b>pocket</b>, just beside the head pin; hitting it dead centre leaves pins standing. Beat the other team\'s score to win the night. Side bets pay extra, win or lose.</p>' +
       '<p><b>Quests</b> count what you do <b>after</b> you are asked. One game or shift pays off one step.</p>' +
       '<p><b>Lanes change</b> from week to week. Dry boards hook more, fresh oil hooks less. A practice game shows you how they play.</p>' +
       '<p><b>Cash</b> buys better balls from Sal and renovations from Gus, and pays down the bank note. Every renovation changes the alley and comes with a perk.</p>' +

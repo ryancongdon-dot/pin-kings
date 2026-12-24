@@ -1,5 +1,5 @@
 /* style.css — the bowling screen's HUD. Built on px/ui.css.
-   Persistent UI lives at the TOP and BOTTOM edges so it never covers the ball
+   Persistent UI lives at the TOP edge so it never covers the ball
    (the camera frames it in the upper-middle of the screen). */
 #game { position: fixed; left: 0; top: 0; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
 
@@ -39,28 +39,8 @@
 }
 .topbar .px-btn { margin: var(--u); }
 
-/* ---------- bottom: shot setup ---------- */
-.hint { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 62 + var(--sab)); height: calc(var(--u) * 13); background: rgba(28, 20, 50, .88); color: var(--sand); max-width: 94vw; }
-.setup {
-  position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 7 + var(--sab));
-  width: min(calc(var(--u) * 330), calc(100vw - var(--u) * 14 - var(--sal) - var(--sar)));
-  display: flex; align-items: stretch; gap: calc(var(--u) * 6); padding: calc(var(--u) * 5) calc(var(--u) * 6);
-}
-.sliders { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 3) calc(var(--u) * 8); min-width: 0; }
-.srow { display: grid; grid-template-columns: calc(var(--u) * 30) 1fr calc(var(--u) * 34); align-items: center; gap: calc(var(--u) * 3); min-width: 0; }
-.sname { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--gold); text-transform: uppercase; }
-.sval { font-weight: 700; color: var(--cream); text-align: right; white-space: nowrap; }
-.throw { align-self: center; margin: var(--u); min-width: calc(var(--u) * 56); }
-
-/* chunky pixel slider, same on every browser */
-.slider { -webkit-appearance: none; appearance: none; width: 100%; height: calc(var(--u) * 16); background: transparent; margin: 0; min-width: 0; cursor: pointer; }
-.slider::-webkit-slider-runnable-track { height: calc(var(--u) * 4); background: #120d1f; border: var(--u) solid var(--ink); box-sizing: content-box; }
-.slider.bidir::-webkit-slider-runnable-track { background: linear-gradient(90deg, #a257d6 0 49%, #120d1f 49% 51%, #3ddfcd 51% 100%); }
-.slider::-moz-range-track { height: calc(var(--u) * 4); background: #120d1f; border: var(--u) solid var(--ink); }
-.slider.bidir::-moz-range-track { background: linear-gradient(90deg, #a257d6 0 49%, #120d1f 49% 51%, #3ddfcd 51% 100%); }
-.slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: calc(var(--u) * 8); height: calc(var(--u) * 14); margin-top: calc(var(--u) * -5);
-  background: var(--gold); border: var(--u) solid var(--ink); border-radius: 0; box-shadow: inset 0 var(--u) 0 #fff2a6, inset 0 calc(var(--u) * -2) 0 var(--amber); }
-.slider::-moz-range-thumb { width: calc(var(--u) * 6); height: calc(var(--u) * 12); background: var(--gold); border: var(--u) solid var(--ink); border-radius: 0; }
+/* ---------- bottom: the hint before the first ball ---------- */
+.hint { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 10 + var(--sab)); height: calc(var(--u) * 13); background: rgba(28, 20, 50, .88); color: var(--sand); max-width: 94vw; pointer-events: none; }
 
 /* ---------- strike / spare callout ---------- */
 .callout { position: fixed; z-index: 9; left: 50%; top: 30%; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
@@ -93,11 +73,8 @@
 .callout.bet { top: 39%; font-size: var(--p); color: var(--teal); }
 .res-note { text-align: center; color: var(--sand); margin: calc(var(--u) * 4) 0 0; }
 
-/* portrait phones: one slider per row, throw button underneath */
+/* portrait phones */
 @media (max-aspect-ratio: 1/1) {
-  .setup { flex-direction: column; }
-  .sliders { grid-template-columns: 1fr; }
-  .hint { bottom: calc(var(--u) * 132 + var(--sab)); }
   .frame { top: calc(var(--u) * 78 + var(--sat)); }
   .pincam { top: calc(var(--u) * 98 + var(--sat)); right: calc(var(--u) * 6 + var(--sar)); width: calc(var(--u) * 84); height: calc(var(--u) * 48); }
 }
@@ -110,15 +87,14 @@
 .drill-stars { display: flex; justify-content: center; gap: calc(var(--u) * 4); margin: calc(var(--u) * 3) 0 calc(var(--u) * 4); }
 .drill-stars .off { opacity: .22; filter: grayscale(1); }
 
-/* ---------- the flick throw ---------- */
+/* ---------- the throw ---------- */
 /* the pad covers the lane below the score panels; the top bar and its buttons stay above it */
-.flick-pad { position: fixed; z-index: 5; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
-body.flick .hint { pointer-events: none; bottom: calc(var(--u) * 10 + var(--sab)); }
-.flick-read { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 28 + var(--sab)); height: calc(var(--u) * 14); gap: calc(var(--u) * 7); background: rgba(28, 20, 50, .9); color: var(--sand); pointer-events: none; white-space: nowrap; }
-.flick-read b { color: var(--gold); }
-.flick-read .ok { color: var(--teal); font-weight: 700; }
-.flick-read .mid { color: var(--gold); font-weight: 700; }
-.flick-read .bad { color: var(--pink); font-weight: 700; }
+.throw-pad { position: fixed; z-index: 5; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.throw-read { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 28 + var(--sab)); height: calc(var(--u) * 14); gap: calc(var(--u) * 7); background: rgba(28, 20, 50, .9); color: var(--sand); pointer-events: none; white-space: nowrap; }
+.throw-read b { color: var(--gold); }
+.throw-read .ok { color: var(--teal); font-weight: 700; }
+.throw-read .mid { color: var(--gold); font-weight: 700; }
+.throw-read .bad { color: var(--pink); font-weight: 700; }
 .coach { position: fixed; z-index: 8; left: 50%; transform: translateX(-50%); top: calc(var(--u) * 64 + var(--sat));
   width: min(calc(var(--u) * 250), calc(100vw - var(--u) * 14 - var(--sal) - var(--sar)));
   display: flex; align-items: center; gap: calc(var(--u) * 5); padding: calc(var(--u) * 4) calc(var(--u) * 5); }
@@ -129,3 +105,10 @@ body.flick .hint { pointer-events: none; bottom: calc(var(--u) * 10 + var(--sab)
   .coach { top: calc(var(--u) * 150 + var(--sat)); }
 }
 .coach-btns { display: flex; flex-direction: column; gap: calc(var(--u) * 3); flex: none; }
+
+/* ---------- the needle ---------- */
+.needle { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); top: 36%; height: calc(var(--u) * 16); gap: calc(var(--u) * 4); background: rgba(28, 20, 50, .9); color: var(--sand); pointer-events: none; white-space: nowrap; }
+.needle b { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--gold); text-transform: uppercase; }
+.nd-bar { position: relative; width: calc(var(--u) * 110); height: calc(var(--u) * 5); background: linear-gradient(90deg, #a257d6 0 46.5%, #f7edd6 46.5% 53.5%, #3ddfcd 53.5% 100%); box-shadow: 0 0 0 var(--u) var(--ink); }
+.nd-bar i { position: absolute; top: calc(var(--u) * -3); left: 50%; width: calc(var(--u) * 3); height: calc(var(--u) * 11); margin-left: calc(var(--u) * -1.5); background: var(--gold); box-shadow: 0 0 0 var(--u) var(--ink); }
+.needle.side { left: calc(var(--u) * 8 + var(--sal)); transform: none; }

@@ -531,7 +531,7 @@ const League = (() => {
   // `pool` instead of `pins`: Sal sets a different leave from the list for each ball.
   // `need` is how many good balls out of `tries` earn one, two and three stars.
   // Twists: `blind` hides the guide line, `clock` is seconds to throw, `oil`
-  // changes the lane, `minCurve` / `minPower` lock those sliders high (0..1).
+  // changes the lane, `minCurve` / `minPower` force at least that much hook / power (0..1).
   const TIERS = [
     { name: 'Single pins',      stars: 0,  blurb: 'One pin, one ball. Learn where the ball really goes.' },
     { name: 'Pairs and buckets', stars: 12, blurb: 'One ball has to do several jobs.' },
@@ -578,15 +578,15 @@ const League = (() => {
     D('b7',    3, 'The 7, no line',     [7], 5, [2, 3, 5], { blind: true }),
     D('b28',   3, 'Sleeper, no line',   [2, 8], 5, [2, 3, 5], { blind: true }),
     D('b45',   3, 'The 4-5, no line',   [4, 5], 5, [1, 3, 5], { blind: true }),
-    D('bhook', 3, 'Hook the 10, no line', [10], 5, [1, 3, 4], { blind: true, minCurve: 0.6, tip: 'The curve is locked at 60 or more.' }),
+    D('bhook', 3, 'Hook the 10, no line', [10], 5, [1, 3, 4], { blind: true, minCurve: 0.6, tip: 'Every ball hooks at least 60, whatever the needle says.' }),
 
     D('r1', 4, 'Any single pin',     null, 8, [5, 7, 8], { pool: SINGLES, clock: 12 }),
     D('r2', 4, 'Any pair',           null, 8, [5, 6, 8], { pool: PAIRS, clock: 12 }),
     D('r3', 4, 'Any split',          null, 6, [3, 4, 6], { pool: SPLITS, clock: 15 }),
     D('r4', 4, 'Singles, no line',   null, 8, [4, 6, 8], { pool: SINGLES, blind: true }),
     D('f1', 4, 'Strikes on demand',  null, 6, [2, 3, 5]),
-    D('f2', 4, 'Strikes, full power', null, 6, [2, 3, 4], { minPower: 0.9, tip: 'Power is locked at 90 or more, so the ball drifts.' }),
-    D('f3', 4, 'Strikes, forced hook', null, 6, [1, 2, 4], { minCurve: 0.6, oil: 'dry', tip: 'Dry boards, and the curve is locked at 60 or more.' }),
+    D('f2', 4, 'Strikes, full power', null, 6, [2, 3, 4], { minPower: 0.9, tip: 'Every ball goes at 90 power or more, so it drifts.' }),
+    D('f3', 4, 'Strikes, forced hook', null, 6, [1, 2, 4], { minCurve: 0.6, oil: 'dry', tip: 'Dry boards, and every ball hooks at least 60.' }),
     D('r5', 4, 'The gauntlet',       null, 10, [5, 7, 9], { pool: SINGLES.concat(PAIRS, SPLITS, [null]), blind: true, clock: 10, tip: 'Anything Sal likes, no line, ten seconds a ball.' }),
   ];
   // what Sal hands over as your star count grows
