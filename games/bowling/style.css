@@ -135,3 +135,4 @@ body.flick .hint { pointer-events: none; bottom: calc(var(--u) * 10 + var(--sab)
 .needle b { font: 400 var(--p) 'Press Start 2P', monospace; color: var(--gold); text-transform: uppercase; }
 .nd-bar { position: relative; width: calc(var(--u) * 110); height: calc(var(--u) * 5); background: linear-gradient(90deg, #a257d6 0 46.5%, #f7edd6 46.5% 53.5%, #3ddfcd 53.5% 100%); box-shadow: 0 0 0 var(--u) var(--ink); }
 .nd-bar i { position: absolute; top: calc(var(--u) * -3); left: 50%; width: calc(var(--u) * 3); height: calc(var(--u) * 11); margin-left: calc(var(--u) * -1.5); background: var(--gold); box-shadow: 0 0 0 var(--u) var(--ink); }
+.needle.side { left: calc(var(--u) * 8 + var(--sal)); transform: none; }

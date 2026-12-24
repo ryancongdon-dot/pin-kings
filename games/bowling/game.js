@@ -388,6 +388,7 @@
     el.setup.classList.toggle('hidden', !inSetup || flick);
     el.pad.classList.toggle('hidden', !inSetup || !flick);
     el.needle.classList.toggle('hidden', !(swing && (inSetup || p === 'rolling')));
+    needlePlace();
     el.btnThrow.disabled = !inSetup;
     el.phaseHint.classList.toggle('hidden', !inSetup || TUT.on || (DRILL ? DR.i > 0 : G.frame > 0 || G.ball > 1));
     if (inSetup) el.phaseHint.textContent = DRILL ? drillGoal() : swing ? 'Drag to line up. Pull back and hold, then push when the needle is where you want it.' : flick ? 'Drag the ball to line up. Pull back, then flick.' : 'Aim for the pocket, just beside the head pin. More power drifts wider.';
@@ -531,6 +532,13 @@
     };
     NEEDLE.raf = requestAnimationFrame(tick);
   }
+  // Sal's warm-up panel sits where the gauge normally does, so the gauge drops just below it (and to the left of the lane on a sideways phone)
+  function needlePlace() {
+    if (!el.needle) return;
+    const up = el.coach && !el.coach.classList.contains('hidden');
+    el.needle.style.top = up ? Math.round(el.coach.getBoundingClientRect().bottom + 6) + 'px' : '';
+    el.needle.classList.toggle('side', up && window.innerWidth > window.innerHeight);   // sideways phone: beside the lane, off the ball
+  }
   function needleStop(v) { cancelAnimationFrame(NEEDLE.raf); NEEDLE.t0 = null; needlePaint(v); }
 
   // Turn the thumb's stroke into a throw. Returns null for a stroke too short or too slow to be one.
@@ -621,6 +629,7 @@
     el.coach.classList.remove('hidden');
     face(el.coachFace, 'sal', mood || 'neutral');
     el.coachText.textContent = text;
+    needlePlace();
   }
   function tutStart() { TUT_LINES = swing ? TUT_SWING : TUT_FLICK; TUT.on = true; TUT.step = 0; clearTimeout(TUT.wait); TUT.wait = null; coach(TUT_LINES[0], 'smile'); }
   function tutEnd() {
