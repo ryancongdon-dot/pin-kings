@@ -52,8 +52,8 @@ const League = (() => {
   const DIVS = [
     { name: 'Rookie League',  night: 'Tuesday',   blurb: 'Where everybody starts.' },
     { name: 'Classic League', night: 'Wednesday', blurb: 'The regulars bring their own shoes.' },
-    { name: 'Scratch League', night: 'Friday',    blurb: 'No handicaps. Averages in the 180s.' },
-    { name: 'Money League',   night: 'Saturday',  blurb: 'Every captain here has a 250 on the wall.' },
+    { name: 'Scratch League', night: 'Friday',    blurb: 'No handicaps. Averages in the 150s.' },
+    { name: 'Money League',   night: 'Saturday',  blurb: 'Every captain here has a 200 on the wall.' },
     { name: 'Masters League', night: 'Sunday',    blurb: 'The best in the valley. Nobody leaves an open frame.' },
   ];
   const TOP = DIVS.length - 1;
@@ -232,8 +232,10 @@ const League = (() => {
 
   function currentOpp() { const s = load(); return s.done ? null : s.schedule[s.week - 1]; }
   function oppTarget(week) {
-    const avg = lerp(125, 165, (week - 1) / Math.max(1, WEEKS - 1));   // tougher later
-    const vet = (load().div || 0) * 13;                                // ...and in every league up
+    // Sized for the Swing throw: a newcomer with the house ball bowls about 130 to 150,
+    // a practised hand with a true ball about 165 to 180 (estimated from measured pinfall).
+    const avg = lerp(112, 140, (week - 1) / Math.max(1, WEEKS - 1));   // tougher later
+    const vet = (load().div || 0) * 8;                                 // ...and in every league up
     return clamp(Math.round(avg + vet + ri(-22, 22)), 90, 255);
   }
 
@@ -319,7 +321,7 @@ const League = (() => {
   function dress(n) {
     const s = load();
     n.oil = oilFor(s.season, n.week);
-    const house = clamp(Math.round((n.oppScore + 12) / 10) * 10, 120, 240);
+    const house = clamp(Math.round((n.oppScore + 12) / 10) * 10, 110, 200);
     n.goals = [{ id: RIVAL_BET[n.opp] || 'strike3', from: 'rival' }, { id: 'breakN', from: 'gus', n: house }];
     return n;
   }
@@ -492,7 +494,7 @@ const League = (() => {
 
   // ---- the challenge match against Vale's hired pro ----
   const weekKey = () => { const s = load(); return s.season + '-' + s.week; };
-  function bossTarget() { return Math.min(245, 178 + load().boss.wins * 12); }
+  function bossTarget() { return Math.min(205, 160 + load().boss.wins * 9); }   // sized for the Swing throw, like the leagues
   function bossReady() { const s = load(); return s.boss.open && s.boss.last !== weekKey(); }
   function openBoss() { load().boss.open = true; persist(); }
   function beginChallenge() {
@@ -584,9 +586,9 @@ const League = (() => {
     D('r2', 4, 'Any pair',           null, 8, [5, 6, 8], { pool: PAIRS, clock: 12 }),
     D('r3', 4, 'Any split',          null, 6, [3, 4, 6], { pool: SPLITS, clock: 15 }),
     D('r4', 4, 'Singles, no line',   null, 8, [4, 6, 8], { pool: SINGLES, blind: true }),
-    D('f1', 4, 'Strikes on demand',  null, 6, [2, 3, 5]),
-    D('f2', 4, 'Strikes, full power', null, 6, [2, 3, 4], { minPower: 0.9, tip: 'Every ball goes at 90 power or more, so it drifts.' }),
-    D('f3', 4, 'Strikes, forced hook', null, 6, [1, 2, 4], { minCurve: 0.6, oil: 'dry', tip: 'Dry boards, and every ball hooks at least 60.' }),
+    D('f1', 4, 'Strikes on demand',  null, 6, [1, 2, 4]),
+    D('f2', 4, 'Strikes, full power', null, 6, [1, 2, 3], { minPower: 0.9, tip: 'Every ball goes at 90 power or more, so it drifts.' }),
+    D('f3', 4, 'Strikes, forced hook', null, 6, [1, 2, 3], { minCurve: 0.6, oil: 'dry', tip: 'Dry boards, and every ball hooks at least 60.' }),
     D('r5', 4, 'The gauntlet',       null, 10, [5, 7, 9], { pool: SINGLES.concat(PAIRS, SPLITS, [null]), blind: true, clock: 10, tip: 'Anything Sal likes, no line, ten seconds a ball.' }),
   ];
   // what Sal hands over as your star count grows
