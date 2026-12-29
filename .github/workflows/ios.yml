@@ -25,7 +25,8 @@ name: iOS app
 on:
   push:
     branches: ['main']
-    paths: ['pinkings-ios/**', 'games/bowling/**', '.github/workflows/ios.yml']
+    # the Android app lives beside the iPhone one; its files alone never need a Mac
+    paths: ['pinkings-ios/**', 'games/bowling/**', '.github/workflows/ios.yml', '!pinkings-ios/android/**', '!pinkings-ios/android-web/**', '!pinkings-ios/ANDROID.md']
     tags: ['ios-*']
   workflow_dispatch:
     inputs:

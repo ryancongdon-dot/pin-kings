@@ -1,0 +1,63 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+
+// The build number and the signing key come from outside the repository: the
+// GitHub workflow (.github/workflows/android.yml) passes them in as environment
+// variables. Nothing secret is ever written in this file.
+//   PK_VERSION_CODE       whole number, higher on every build (the workflow's run number)
+//   PK_VERSION_NAME       the version people see, e.g. 1.0
+//   PK_KEYSTORE_FILE      path to the upload key file
+//   PK_KEYSTORE_PASSWORD  its password
+//   PK_KEY_ALIAS          the key's name inside the file (default: upload)
+//   PK_KEY_PASSWORD       the key's password (default: the same as the file's)
+def pkVersionCode = (System.getenv('PK_VERSION_CODE') ?: '1') as Integer
+def pkVersionName = System.getenv('PK_VERSION_NAME') ?: '1.0'
+def pkKeystore = System.getenv('PK_KEYSTORE_FILE')
+
+android {
+    namespace = "com.rhinoforge.pinkings"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.rhinoforge.pinkings"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode pkVersionCode
+        versionName pkVersionName
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (pkKeystore) {
+                storeFile file(pkKeystore)
+                storePassword System.getenv('PK_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PK_KEY_ALIAS') ?: 'upload'
+                keyPassword System.getenv('PK_KEY_PASSWORD') ?: System.getenv('PK_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Without a key the release build is left unsigned, and Google Play refuses it.
+            signingConfig pkKeystore ? signingConfigs.release : null
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

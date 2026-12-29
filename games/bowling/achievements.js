@@ -106,7 +106,8 @@ const Ach = (() => {
 
   // ---------- Game Center (only inside the iPhone app) ----------
   const cap = typeof window !== 'undefined' && window.Capacitor;
-  const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform() && cap.nativePromise);
+  // Game Center is Apple's. The Android app keeps the awards in the game only.
+  const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform() && cap.nativePromise && (!cap.getPlatform || cap.getPlatform() === 'ios'));
   const gc = { signedIn: false, busy: false };
   const call = (method, opts) => (native ? cap.nativePromise('GameCenter', method, opts || {}) : Promise.reject(new Error('no Game Center')));
   // Send whatever Game Center has not heard yet. Awards with a count send their

@@ -2,3 +2,9 @@ node_modules/
 www/
 # recreated by "cap sync"; a dangling link breaks the GitHub Pages build
 ios/App/CapApp-SPM/symlinks/
+# Android signing keys and passwords: never commit (this repo is public)
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties

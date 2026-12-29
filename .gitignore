@@ -1,0 +1,6 @@
+# Signing keys and their passwords must never be committed (this repo is public)
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
