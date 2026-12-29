@@ -31,7 +31,7 @@ const shot = async (name) => { try { writeFileSync(join(outDir, name + '.png'), 
 const ev = (fn, arg) => withTimeout(page.evaluate(fn, arg), 15000, 'page.evaluate');
 const back = async () => { await sh('input keyevent 4'); await sleep(700); };
 const state = () => ev(() => ({
-  page: location.pathname.split('/').pop(),
+  page: location.pathname.split('/').pop() || 'index.html',
   title: !!(document.getElementById('title') && !document.getElementById('title').classList.contains('hidden')),
   wins: [...document.querySelectorAll('.px-modal:not([id]) .px-title')].map((n) => n.textContent),
   modals: document.querySelectorAll('.px-modal:not([id])').length,
@@ -65,7 +65,8 @@ async function openApp(fresh) {
   await sleep(1200);
 }
 const pageErrors = [];
-const step = async (name, fn) => { console.log('--- ' + name + ' (' + new Date().toISOString().slice(11, 19) + ')'); try { await withTimeout(fn(), 240000, 'the whole check'); } catch (e) { note(name, false, 'the check itself broke: ' + (e && e.message)); await shot('broken-' + name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()); } };
+const crashLines = () => { try { return adb('logcat', '-d', '-t', '400').split('\n').filter((l) => /FATAL|SIGSEGV|SIGABRT|Renderer process|render process|onRenderProcessGone|lowmemorykiller|Process com\.rhinoforge|died|Force finishing|ANR in/i.test(l)).slice(-12).map((l) => l.slice(0, 260)).join('\n'); } catch (e) { return 'no logcat: ' + e.message; } };
+const step = async (name, fn) => { console.log('--- ' + name + ' (' + new Date().toISOString().slice(11, 19) + ')'); try { await withTimeout(fn(), 240000, 'the whole check'); } catch (e) { note(name, false, 'the check itself broke: ' + (e && e.message)); console.log('system log around it:\n' + crashLines()); await shot('broken-' + name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()); } };
 
 async function main() {
   console.log('looking for the emulator');
@@ -75,6 +76,9 @@ async function main() {
   try { adb('uninstall', PKG); } catch (e) { /* not installed */ }
   adb('install', '-r', debugApk);
   await sh('settings put system accelerometer_rotation 0');
+  // Android shows a one-time "Viewing full screen" tip over a full-screen app. It
+  // takes the Back key until dismissed, so mark it as already seen.
+  await sh('settings put secure immersive_mode_confirmations confirmed');
   await sh('logcat -c');
 
   await step('The app starts', async () => {
@@ -206,8 +210,8 @@ async function main() {
     const list = (await sh('cmd overlay list')).split('\n').map((l) => l.trim().split(/\s+/).pop()).filter((n) => /cutout\.emulation\.(tall|hole|double|corner)/.test(n));
     const pick = list.find((n) => /tall/.test(n)) || list[0];
     if (!pick) { note('Buttons stay clear of a camera cutout', null, 'this emulator has no cutout to switch on, so this was not tested'); return; }
-    await sh('cmd overlay enable ' + pick); await sleep(3500);
-    await ev(() => { location.reload(); }); await sleep(3500);
+    await sh('cmd overlay enable ' + pick); await sleep(4000);
+    await openApp(false);               // switching the cutout restarts the app's screen
     await ev(() => { document.getElementById('btn-continue').click(); }); await sleep(1500);
     let s = await state(), n = 0; while ((s.dlg || s.choice || s.modals || s.fade) && n++ < 40) { await back(); s = await state(); }
     const m = await measure();
@@ -217,11 +221,12 @@ async function main() {
     console.log('cutout ' + pick + ': system says ' + (cut ? cut[1] : 'unknown') + '; env insets ' + m.env + '; page ' + m.w + 'x' + m.h + ' of ' + long + ' px wide');
     await shot('11-cutout');
     note('Buttons stay clear of a camera cutout', Math.max(...px) > 0 || padded, 'safe-area insets ' + m.env + (padded ? '; the page is kept beside the cutout' : ''));
-    await sh('cmd overlay disable ' + pick); await sleep(2500);
+    await sh('cmd overlay disable ' + pick); await sleep(4000);
+    await openApp(false);
   });
 
   await step('Leaving the app', async () => {
-    await ev(() => { location.reload(); }); await sleep(3500);
+    await openApp(true);
     let s = await state();
     await back(); await sleep(1500);
     const focus = await sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true');
@@ -264,7 +269,8 @@ async function main() {
     const gl = await ev(() => { const c = document.getElementById('game'); return { w: c.width, h: c.height, gl: !!document.createElement('canvas').getContext('webgl') }; });
     note('The 3D lane loads', gl.gl && gl.w > 0 && gl.h > 0, 'canvas ' + gl.w + 'x' + gl.h + ', WebGL ' + (gl.gl ? 'on' : 'off'));
     await shot('06-lane-card');
-    await ev(() => document.getElementById('btn-play').click()); await sleep(3000);
+    await ev(() => document.getElementById('btn-play').click());
+    for (let i = 1; i <= 6; i++) { await sleep(1000); console.log('lane, second ' + i + ': ' + JSON.stringify(await ev(() => ({ lost: (() => { const g = document.getElementById('game').getContext('webgl') || document.getElementById('game').getContext('webgl2'); return g ? g.isContextLost() : 'no context handle'; })() })))); }
     await shot('07-lane');
     let s = await state(), n = 0;
     // Sal's warm-up may be talking; Back is not for that, so end it the game's way
