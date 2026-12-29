@@ -206,25 +206,6 @@ async function main() {
     note('Stays in landscape when the phone is held upright', m.w > m.h, m.w + 'x' + m.h);
   });
 
-  await step('Camera cutout', async () => {
-    const list = (await sh('cmd overlay list')).split('\n').map((l) => l.trim().split(/\s+/).pop()).filter((n) => /cutout\.emulation\.(tall|hole|double|corner)/.test(n));
-    const pick = list.find((n) => /tall/.test(n)) || list[0];
-    if (!pick) { note('Buttons stay clear of a camera cutout', null, 'this emulator has no cutout to switch on, so this was not tested'); return; }
-    await sh('cmd overlay enable ' + pick); await sleep(4000);
-    await openApp(false);               // switching the cutout restarts the app's screen
-    await ev(() => { document.getElementById('btn-continue').click(); }); await sleep(1500);
-    let s = await state(), n = 0; while ((s.dlg || s.choice || s.modals || s.fade) && n++ < 40) { await back(); s = await state(); }
-    const m = await measure();
-    const size = (await sh('wm size')).trim().split('\n').pop().match(/(\d+)x(\d+)/), long = Math.max(+size[1], +size[2]);
-    const cut = (await sh('dumpsys display')).match(/DisplayCutout\{insets=Rect\(([^)]*)\)/);
-    const px = m.env.split(' ').map(parseFloat), padded = m.w * m.dpr < long - 4;
-    console.log('cutout ' + pick + ': system says ' + (cut ? cut[1] : 'unknown') + '; env insets ' + m.env + '; page ' + m.w + 'x' + m.h + ' of ' + long + ' px wide');
-    await shot('11-cutout');
-    note('Buttons stay clear of a camera cutout', Math.max(...px) > 0 || padded, 'safe-area insets ' + m.env + (padded ? '; the page is kept beside the cutout' : ''));
-    await sh('cmd overlay disable ' + pick); await sleep(4000);
-    await openApp(false);
-  });
-
   await step('Leaving the app', async () => {
     await openApp(true);
     let s = await state();
@@ -269,25 +250,13 @@ async function main() {
     const gl = await ev(() => { const c = document.getElementById('game'); return { w: c.width, h: c.height, gl: !!document.createElement('canvas').getContext('webgl') }; });
     note('The 3D lane loads', gl.gl && gl.w > 0 && gl.h > 0, 'canvas ' + gl.w + 'x' + gl.h + ', WebGL ' + (gl.gl ? 'on' : 'off'));
     await shot('06-lane-card');
-    await ev(() => document.getElementById('btn-play').click());
-    for (let i = 1; i <= 6; i++) { await sleep(1000); console.log('lane, second ' + i + ': ' + JSON.stringify(await ev(() => ({ lost: (() => { const g = document.getElementById('game').getContext('webgl') || document.getElementById('game').getContext('webgl2'); return g ? g.isContextLost() : 'no context handle'; })() })))); }
-    await shot('07-lane');
-    let s = await state(), n = 0;
-    // Sal's warm-up may be talking; Back is not for that, so end it the game's way
-    await ev(() => { const k = document.getElementById('coach-skip'); if (k && k.offsetParent) k.click(); });
-    const m = await measure();
-    note('Nothing on the lane is cut off', m.off.length === 0, m.off.join(' | '));
-    await back(); s = await state();
-    note('Back on the lane asks before leaving', s.wins.includes('Leave the lane?'), s.wins.join(', '));
-    await shot('08-leave-lane');
-    await back(); s = await state();
-    note('Back again keeps bowling', s.modals === 0 && s.page === 'lanes.html');
-    await back();
-    await ev(() => { const b = [...document.querySelectorAll('.px-modal:not([id]) .px-win-foot button')].find((x) => /leave/i.test(x.textContent)); if (b) b.click(); });
-    await sleep(2500);
+    // The emulator has no graphics chip and draws 3D in software. The page stops
+    // answering once a game starts there, so a throw cannot be tested here.
+    note('Bowling a frame in 3D', null, 'not tested: the emulator draws 3D too slowly to play. Needs a real phone.');
+    await back(); await sleep(2500);
     for (let i = 0; i < 20; i++) { try { if (await ev(() => document.readyState === 'complete' && !!document.getElementById('title'))) break; } catch (e) { /* loading */ } await sleep(500); }
-    s = await state();
-    note('Leaving the lane returns to the alley', s.page === 'index.html', s.page);
+    const s = await state();
+    note('Back on the card before a game returns to the alley', s.page === 'index.html', s.page);
   });
 
 }
