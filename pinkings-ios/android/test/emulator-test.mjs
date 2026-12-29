@@ -21,13 +21,13 @@ mkdirSync(outDir, { recursive: true });
 
 const results = [];
 const note = (name, ok, detail = '') => { results.push({ name, ok, detail }); console.log((ok === true ? 'PASS ' : ok === false ? 'FAIL ' : 'NOTE ') + name + (detail ? '  ->  ' + detail : '')); };
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20 });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 120000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timed out: ' + what)), ms))]);
 
 let device, page;
-const sh = async (c) => (await device.shell(c)).toString();
-const shot = async (name) => { try { writeFileSync(join(outDir, name + '.png'), await device.shell('screencap -p')); } catch (e) { console.log('no screenshot ' + name + ': ' + e.message); } };
+const sh = async (c) => (await withTimeout(device.shell(c), 45000, 'adb shell ' + c)).toString();
+const shot = async (name) => { try { writeFileSync(join(outDir, name + '.png'), await withTimeout(device.shell('screencap -p'), 30000, 'screenshot')); } catch (e) { console.log('no screenshot ' + name + ': ' + e.message); } };
 const ev = (fn, arg) => withTimeout(page.evaluate(fn, arg), 15000, 'page.evaluate');
 const back = async () => { await sh('input keyevent 4'); await sleep(700); };
 const state = () => ev(() => ({
@@ -65,10 +65,11 @@ async function openApp(fresh) {
   await sleep(1200);
 }
 const pageErrors = [];
-const step = async (name, fn) => { try { await fn(); } catch (e) { note(name, false, 'the check itself broke: ' + (e && e.message)); await shot('broken-' + name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()); } };
+const step = async (name, fn) => { console.log('--- ' + name + ' (' + new Date().toISOString().slice(11, 19) + ')'); try { await withTimeout(fn(), 240000, 'the whole check'); } catch (e) { note(name, false, 'the check itself broke: ' + (e && e.message)); await shot('broken-' + name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()); } };
 
 async function main() {
-  [device] = await android.devices();
+  console.log('looking for the emulator');
+  [device] = await withTimeout(android.devices(), 60000, 'listing devices');
   if (!device) throw new Error('no emulator found');
   console.log('device: ' + device.model() + ', Android ' + (await sh('getprop ro.build.version.release')).trim() + ' (API ' + (await sh('getprop ro.build.version.sdk')).trim() + ')');
   try { adb('uninstall', PKG); } catch (e) { /* not installed */ }
@@ -271,15 +272,20 @@ async function main() {
 }
 
 let failed = false;
+// never let a stuck step hold the GitHub machine: report what was done and stop
+const watchdog = setTimeout(() => { console.log('The test run took over 14 minutes and was stopped.'); report(true); }, 14 * 60000);
 try { await main(); } catch (e) { failed = true; console.log('The test run stopped early: ' + (e && e.stack || e)); try { await shot('stopped-early'); } catch (x) { /* ignore */ } }
-try { writeFileSync(join(outDir, 'logcat.txt'), adb('logcat', '-d')); } catch (e) { /* ignore */ }
-try { adb('shell', 'wm', 'size', 'reset'); adb('shell', 'wm', 'density', 'reset'); } catch (e) { /* ignore */ }
-const bad = results.filter((r) => r.ok === false), unsure = results.filter((r) => r.ok === null);
-let md = '## Android emulator test\n\n| | Check | Detail |\n| --- | --- | --- |\n';
-for (const r of results) md += '| ' + (r.ok === true ? 'pass' : r.ok === false ? '**FAIL**' : 'not tested') + ' | ' + r.name + ' | ' + String(r.detail || '').replace(/\|/g, '/').slice(0, 300) + ' |\n';
-if (failed) md += '\nThe run stopped before every check was done.\n';
-writeFileSync(join(outDir, 'results.md'), md);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-console.log('\n' + results.filter((r) => r.ok === true).length + ' passed, ' + bad.length + ' failed, ' + unsure.length + ' not tested');
-try { await device.close(); } catch (e) { /* ignore */ }
-process.exit(failed || bad.length ? 1 : 0);
+function report(stopped) {
+  try { writeFileSync(join(outDir, 'logcat.txt'), adb('logcat', '-d')); } catch (e) { /* ignore */ }
+  try { adb('shell', 'wm', 'size', 'reset'); adb('shell', 'wm', 'density', 'reset'); } catch (e) { /* ignore */ }
+  const bad = results.filter((r) => r.ok === false), unsure = results.filter((r) => r.ok === null);
+  let md = '## Android emulator test\n\n| | Check | Detail |\n| --- | --- | --- |\n';
+  for (const r of results) md += '| ' + (r.ok === true ? 'pass' : r.ok === false ? '**FAIL**' : 'not tested') + ' | ' + r.name + ' | ' + String(r.detail || '').replace(/\|/g, '/').slice(0, 300) + ' |\n';
+  if (stopped) md += '\nThe run stopped before every check was done.\n';
+  writeFileSync(join(outDir, 'results.md'), md);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  console.log('\n' + results.filter((r) => r.ok === true).length + ' passed, ' + bad.length + ' failed, ' + unsure.length + ' not tested');
+  process.exit(stopped || bad.length ? 1 : 0);
+}
+clearTimeout(watchdog);
+report(failed);
