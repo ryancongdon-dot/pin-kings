@@ -2,6 +2,7 @@ package com.rhinoforge.pinkings;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
@@ -43,7 +44,10 @@ public class MainActivity extends BridgeActivity {
                 if (web == null) { moveTaskToBack(true); return; }
                 web.evaluateJavascript(
                     "(function(){try{return window.PinKingsAndroid?window.PinKingsAndroid.back():'exit'}catch(e){return 'exit'}})()",
-                    (result) -> { if (result != null && result.contains("exit")) moveTaskToBack(true); }
+                    (result) -> {
+                        Log.d("PinKings", "back -> " + result);
+                        if (result != null && result.contains("exit")) moveTaskToBack(true);
+                    }
                 );
             }
         });
