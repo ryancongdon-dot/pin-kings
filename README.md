@@ -71,6 +71,12 @@ economy, quests, events), `achievements.js` (awards, and Game Center in the iPho
 [`pinkings-ios/`](pinkings-ios/README.md) wraps the game with
 Capacitor and builds it on GitHub's Macs. That README lists the App Store steps.
 
+## Android app
+
+The same wrapper builds an Android app on a GitHub Linux machine.
+[`pinkings-ios/ANDROID.md`](pinkings-ios/ANDROID.md) covers the build, the
+signing key and what differs from the iPhone app.
+
 ## Run it
 **Windows, easiest:** after pulling the latest code, double-click **`PLAY.bat`** in the
 repo root. It starts a local server and opens the game. Keep its window open while
@@ -91,5 +97,6 @@ index.html           # opens the game
 PLAY.bat             # local server for Windows
 games/bowling/       # the game
 pinkings-ios/        # iPhone and iPad app, App Store guide and screenshots
-.github/workflows/   # iOS build and TestFlight upload
+pinkings-ios/android # Android app (guide: pinkings-ios/ANDROID.md)
+.github/workflows/   # iOS build and TestFlight upload, Android build
 ```
